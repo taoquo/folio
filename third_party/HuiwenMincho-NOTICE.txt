@@ -1,0 +1,23 @@
+汇文明朝体 / Huiwen-mincho
+==========================
+
+Author: Terry Wang.
+The font's name table records "Public Domain" as its copyright field; the
+author's own statement follows the declaration of Oradano Mincho, the face its
+kana, symbols and some characters derive from.
+
+The author's terms, as published with the font:
+
+  - Free to use for printing, display, and embedding in electronic documents
+    and devices.
+  - Free to redistribute and pass on.
+  - May be sold as part of a larger software package, but not on its own.
+  - May be used to develop new fonts.
+
+Folio redistributes the file unmodified as `assets/fonts/HuiwenMincho-Regular.ttf`
+and embeds it in rendered pages. It is not sold, alone or otherwise.
+
+Sources:
+  https://font.doany.cn/f/huiwen-mincho
+  http://zitiwu.cn/fonts/889.html
+  Oradano Mincho: http://www8.plala.or.jp/p_dolce/

@@ -59,9 +59,14 @@ trap 'rm -f "$MANIFEST" "$FILTERED_MANIFEST" "$ZIP_MANIFEST" "$MISSING_MANIFEST"
 awk '
   /^\.font-libs\// { next }
   /^assets\/fonts\/LXGWWenKai-(Regular|Medium)\.ttf$/ { next }
+  /^assets\/fonts\/(HuiwenMincho-Regular|CormorantGaramond-Variable)\.ttf$/ { next }
   /^assets\/demos\// { next }
   /^assets\/examples\// { next }
   /^assets\/illustrations\// { next }
+  /^assets\/quote\// { next }
+  # Exploration keeps its notes and their conclusions; the comparison sheets
+  # beside them are working renders, and two of them alone weigh 1.3MB.
+  /^docs\/exploration\/.*\.png$/ { next }
   /^dist\// { next }
   /^docs\/audits\// { next }
   /^docs\/acceptance\// { next }
@@ -102,6 +107,19 @@ ARCHIVE_LISTING="$(zipinfo -1 "$OUT")"
 
 if grep -qE 'assets/fonts/LXGWWenKai-(Regular|Medium)\.ttf$' <<<"$ARCHIVE_LISTING"; then
   echo "ERROR: bundled LXGWWenKai TTF found in $OUT" >&2
+  exit 1
+fi
+
+# The quote card's two faces are 24MB of Chinese plus a Latin old-style. They
+# stay in the repository, which is where a card is built from; the archive is
+# capped well below their size.
+if grep -qE 'assets/fonts/(HuiwenMincho-Regular|CormorantGaramond-Variable)\.ttf$' <<<"$ARCHIVE_LISTING"; then
+  echo "ERROR: bundled quote card TTF found in $OUT" >&2
+  exit 1
+fi
+
+if grep -qE '^assets/quote/' <<<"$ARCHIVE_LISTING"; then
+  echo "ERROR: published quote cards found in $OUT" >&2
   exit 1
 fi
 

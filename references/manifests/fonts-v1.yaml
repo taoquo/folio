@@ -56,6 +56,41 @@ fonts:
     license_source: https://github.com/JetBrains/JetBrainsMono
     referenced_as: '@font-face "JetBrains Mono"'
 
+  # --- Bundled: the quote card's two faces --------------------------------
+  # A card sets one line at a size no other target asks for, and its type is
+  # the whole design: the faces are chosen for how they carry ink at 84-104 px,
+  # not for body text. Both are embedded only into a card, never into a
+  # document or a diagram. See `references/quote-cards.md`.
+  quote_zh:
+    family: Huiwen Mincho
+    role: quote card's Chinese face, vertical and horizontal
+    source:
+      kind: bundled
+      path: assets/fonts/HuiwenMincho-Regular.ttf
+      sha256: 90bb5b835fd5841a46fa8fca4fe1c82aeb4b9c02be15eadc3effc60dad4fef58
+      bytes: 24866404
+      upstream: https://font.doany.cn/f/huiwen-mincho
+    weight: 400
+    style: normal
+    license: author's terms (see third_party/HuiwenMincho-NOTICE.txt)
+    license_source: https://font.doany.cn/f/huiwen-mincho
+    referenced_as: '@font-face "Huiwen Mincho" (quote card only)'
+
+  quote_en:
+    family: Cormorant Garamond
+    role: quote card's Latin face and its type seal
+    source:
+      kind: bundled
+      path: assets/fonts/CormorantGaramond-Variable.ttf
+      sha256: b20b7d9626dd956b2c5e558692ad328b1f19e3275e2782db4fa07670d83f35e0
+      bytes: 1195560
+      upstream: https://github.com/CatharsisFonts/Cormorant
+    weight: 300-700 (variable)
+    style: normal
+    license: OFL-1.1
+    license_source: https://github.com/CatharsisFonts/Cormorant
+    referenced_as: '@font-face "Cormorant Garamond" (weight 550 on the axis; quote card only)'
+
   # --- System-resolved: English body -------------------------------------
   # --- Bundled: English body (variable, covers 200-900) -------------------
   # Added so English builds stop depending on a host font. One variable file

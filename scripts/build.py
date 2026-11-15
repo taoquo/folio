@@ -890,6 +890,22 @@ def run_doctor() -> int:
             "ERROR: ELK diagram layout: missing node or scripts/vendor/elk.bundled.js.",
         ))
 
+    card_fonts = [
+        ROOT / "assets" / "fonts" / "HuiwenMincho-Regular.ttf",
+        ROOT / "assets" / "fonts" / "CormorantGaramond-Variable.ttf",
+    ]
+    missing_card_fonts = [path.relative_to(ROOT) for path in card_fonts if not path.exists()]
+    if missing_card_fonts:
+        checks.append((
+            "quote card fonts",
+            False,
+            "ERROR: quote card fonts: missing "
+            + ", ".join(str(path) for path in missing_card_fonts)
+            + ". Both faces ship with the project; restore them from the repository.",
+        ))
+    else:
+        checks.append(("quote card fonts", True, None))
+
     required_fonts = [
         ROOT / "assets" / "fonts" / "LXGWWenKai-Regular.ttf",
         ROOT / "assets" / "fonts" / "LXGWWenKai-Medium.ttf",
