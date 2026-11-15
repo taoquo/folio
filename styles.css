@@ -1168,6 +1168,16 @@
     object-fit: cover;
   }
 
+  /* Quote cards: a 4:5 page, three across, so the three seals sit on one line */
+  .quote-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .quote-grid .demo-card a,
+  .quote-grid .demo-card a img {
+    display: block;
+  }
+
   /* Chart showcase */
   .chart-showcase {
     display: grid;
@@ -1332,6 +1342,8 @@
   /* Grids: single column */
   .demo-grid { grid-template-columns: repeat(2, 1fr); gap: 14px; }
   .travel-grid { grid-template-columns: 1fr; gap: 14px; }
+  /* Three cards do not pair off; one per row keeps the seal corners legible */
+  .quote-grid { grid-template-columns: 1fr; gap: 18px; }
   .demo-card { min-width: 0; }
   .demo-card .demo-desc { overflow-wrap: break-word; word-break: break-word; }
   .master-index-shell {

@@ -35,6 +35,9 @@ DIRECTORIES = (
     "assets/images",
     "assets/illustrations",
     "assets/diagrams/generated/png",
+    # The published quote cards: the homepages link the PDF and draw the WebP,
+    # and the manifest beside them is what says they are still their case.
+    "assets/quote",
 )
 # The demos are showcase captures: the homepages link their PDF and PNG, never
 # the HTML source, and the sources carry references to repository-only images.

@@ -72,9 +72,10 @@
     <a href="#modules"><span>06</span>模块</a>
     <a href="#artifacts"><span>07</span>图形</a>
     <a href="#web-reading"><span>08</span>Web</a>
-    <a href="#travel"><span>09</span>生图</a>
-    <a href="#lookup"><span>10</span>速查</a>
-    <a href="#anti-patterns"><span>11</span>反例</a>
+    <a href="#quote-cards"><span>09</span>引语卡</a>
+    <a href="#travel"><span>10</span>生图</a>
+    <a href="#lookup"><span>11</span>速查</a>
+    <a href="#anti-patterns"><span>12</span>反例</a>
   </nav>
 
   <!-- ============ 00 MASTER INDEX ============ -->
@@ -131,6 +132,7 @@
             <tr><td>08</td><td>Changelog</td><td>Release Notes 与版本叙事</td><td>PDF</td></tr>
             <tr><td>09</td><td>图形档案</td><td>架构图与 UML 图形样本</td><td>SVG · PNG · PDF</td></tr>
             <tr><td>10</td><td>Web 阅读页</td><td>由引擎 Web profile 生成的静态阅读页</td><td>HTML</td></tr>
+            <tr><td>11</td><td>引语卡</td><td>一句话、水墨与一枚朱印</td><td>PDF · WebP</td></tr>
           </table>
         </div>
 
@@ -668,10 +670,37 @@ beauty   = constraints × <span class="k">intention</span> ÷ noise</pre>
     </div>
   </section>
 
-  <!-- ============ 09 IMAGE PROMPTS ============ -->
+  <!-- ============ 09 QUOTE CARDS ============ -->
+  <section id="quote-cards">
+    <div class="section-head">
+      <p class="section-num">09 · 引语卡</p>
+      <h2 class="section-title">墨色引语卡</h2>
+      <p class="section-lede">一张 1080&times;1350 的纸上只放一句话：水墨、出处，和一枚不能省的朱印。书写方向是案例文件里的一个字段；中文印取句末两字，英文印取卡名本身。</p>
+    </div>
+    <div class="demo-grid quote-grid">
+      <div class="demo-card">
+        <a href="assets/quote/qianmen-liushui/card.pdf" target="_blank"><img src="assets/quote/qianmen-liushui/card.webp" alt="竖排中文引语卡：门前流水自潺潺" loading="lazy"></a>
+        <p class="demo-title">门前流水自潺潺</p>
+        <p class="demo-desc">竖排 · 86 px · 印「向前」·《顺心经》</p>
+      </div>
+      <div class="demo-card">
+        <a href="assets/quote/chunjiang-chaoshui/card.pdf" target="_blank"><img src="assets/quote/chunjiang-chaoshui/card.webp" alt="横排中文引语卡：春江潮水连海平" loading="lazy"></a>
+        <p class="demo-title">春江潮水连海平</p>
+        <p class="demo-desc">横排 · 84 px · 印「春江」· 唐 · 张若虚</p>
+      </div>
+      <div class="demo-card">
+        <a href="assets/quote/true-places/card.pdf" target="_blank"><img src="assets/quote/true-places/card.webp" alt="横排英文引语卡：true places never are" loading="lazy"></a>
+        <p class="demo-title">True Places</p>
+        <p class="demo-desc">英文 · 104 px · 印 TRUE PLACES · 梅尔维尔《白鲸》</p>
+      </div>
+    </div>
+    <p class="catalog-note">一张卡一个案例文件：<code>folio.py quote-card --case &lt;dir&gt;</code>；字号、落点与印章契约见 <code>references/quote-cards.md</code>。</p>
+  </section>
+
+  <!-- ============ 10 IMAGE PROMPTS ============ -->
   <section id="travel">
     <div class="section-head">
-      <p class="section-num">09 · 生图提示词</p>
+      <p class="section-num">10 · 生图提示词</p>
       <h2 class="section-title">生图提示词</h2>
       <p class="section-lede">Folio 也可以反向作为图片模型的视觉 brief。下面这 3 张图沿用了同一套暖纸底色、朱红克制和 serif 注释逻辑，但主题切到旅行图册、路线海报和酒店 field guide。</p>
     </div>
@@ -694,10 +723,10 @@ beauty   = constraints × <span class="k">intention</span> ÷ noise</pre>
     </div>
   </section>
 
-  <!-- ============ 10 DECISION TABLE ============ -->
+  <!-- ============ 11 DECISION TABLE ============ -->
   <section id="lookup">
     <div class="section-head">
-      <p class="section-num">10 · Decision Lookup</p>
+      <p class="section-num">11 · Decision Lookup</p>
       <h2 class="section-title">决策速查</h2>
       <p class="section-lede">遇到“该用什么”时先看这张表，不在表里就回到基础原则。</p>
     </div>
@@ -717,10 +746,10 @@ beauty   = constraints × <span class="k">intention</span> ÷ noise</pre>
     </table>
   </section>
 
-  <!-- ============ 11 ANTI ============ -->
+  <!-- ============ 12 ANTI ============ -->
   <section id="anti-patterns">
     <div class="section-head">
-      <p class="section-num">11 · Anti-Patterns</p>
+      <p class="section-num">12 · Anti-Patterns</p>
       <h2 class="section-title">反面示例</h2>
       <p class="section-lede">破例可以，但理由要足够清楚。</p>
     </div>

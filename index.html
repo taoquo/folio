@@ -72,9 +72,10 @@
     <a href="#modules"><span>06</span>Modules</a>
     <a href="#artifacts"><span>07</span>Diagrams</a>
     <a href="#web-reading"><span>08</span>Web</a>
-    <a href="#travel"><span>09</span>Image Prompts</a>
-    <a href="#lookup"><span>10</span>Lookup</a>
-    <a href="#anti-patterns"><span>11</span>Avoid</a>
+    <a href="#quote-cards"><span>09</span>Quote Cards</a>
+    <a href="#travel"><span>10</span>Image Prompts</a>
+    <a href="#lookup"><span>11</span>Lookup</a>
+    <a href="#anti-patterns"><span>12</span>Avoid</a>
   </nav>
 
   <!-- ============ 00 MASTER INDEX ============ -->
@@ -131,6 +132,7 @@
             <tr><td>08</td><td>Changelog</td><td>Release notes and version narrative</td><td>PDF</td></tr>
             <tr><td>09</td><td>Artifact Records</td><td>Architecture and UML diagram specimens</td><td>SVG · PNG · PDF</td></tr>
             <tr><td>10</td><td>Web Reading Pages</td><td>Static reading pages set by the engine's Web profile</td><td>HTML</td></tr>
+            <tr><td>11</td><td>Quote Cards</td><td>One classic line, ink and a vermilion seal</td><td>PDF · WebP</td></tr>
           </table>
         </div>
 
@@ -641,10 +643,37 @@ beauty   = constraints × <span class="k">intention</span> ÷ noise</pre>
     </div>
   </section>
 
-  <!-- ============ 09 IMAGE PROMPTS ============ -->
+  <!-- ============ 09 QUOTE CARDS ============ -->
+  <section id="quote-cards">
+    <div class="section-head">
+      <p class="section-num">09 · Quote Cards</p>
+      <h2 class="section-title">Ink Quote Cards</h2>
+      <p class="section-lede">One line on one 1080&times;1350 page: ink, a source, and a vermilion seal that is never optional. Writing direction is a field in the case file; the seal carries the line's own two characters in Chinese, and the card's own name in Latin type.</p>
+    </div>
+    <div class="demo-grid quote-grid">
+      <div class="demo-card">
+        <a href="assets/quote/qianmen-liushui/card.pdf" target="_blank"><img src="assets/quote/qianmen-liushui/card.webp" alt="Vertical Chinese quote card: 门前流水自潺潺" loading="lazy"></a>
+        <p class="demo-title">门前流水自潺潺</p>
+        <p class="demo-desc">Vertical · 86 px · seal 向前 · 《顺心经》</p>
+      </div>
+      <div class="demo-card">
+        <a href="assets/quote/chunjiang-chaoshui/card.pdf" target="_blank"><img src="assets/quote/chunjiang-chaoshui/card.webp" alt="Horizontal Chinese quote card: 春江潮水连海平" loading="lazy"></a>
+        <p class="demo-title">春江潮水连海平</p>
+        <p class="demo-desc">Horizontal · 84 px · seal 春江 · Tang, Zhang Ruoxu</p>
+      </div>
+      <div class="demo-card">
+        <a href="assets/quote/true-places/card.pdf" target="_blank"><img src="assets/quote/true-places/card.webp" alt="English quote card: true places never are" loading="lazy"></a>
+        <p class="demo-title">True Places</p>
+        <p class="demo-desc">English · 104 px · seal TRUE PLACES · Melville, Moby-Dick</p>
+      </div>
+    </div>
+    <p class="catalog-note">One case file per card: <code>folio.py quote-card --case &lt;dir&gt;</code>. The type, the geometry and the seal contract are in <code>references/quote-cards.md</code>.</p>
+  </section>
+
+  <!-- ============ 10 IMAGE PROMPTS ============ -->
   <section id="travel">
     <div class="section-head">
-      <p class="section-num">09 · Image Prompts</p>
+      <p class="section-num">10 · Image Prompts</p>
       <h2 class="section-title">Image Prompting</h2>
       <p class="section-lede">Folio also works as a visual brief for image models. These three examples translate the same parchment palette, cinnabar-coral restraint, and serif-led annotation logic into travel posters that still feel like designed documents.</p>
     </div>
@@ -667,10 +696,10 @@ beauty   = constraints × <span class="k">intention</span> ÷ noise</pre>
     </div>
   </section>
 
-  <!-- ============ 10 DECISION TABLE ============ -->
+  <!-- ============ 11 DECISION TABLE ============ -->
   <section id="lookup">
     <div class="section-head">
-      <p class="section-num">10 · Decision Lookup</p>
+      <p class="section-num">11 · Decision Lookup</p>
       <h2 class="section-title">Quick Reference</h2>
       <p class="section-lede">When in doubt about what to use, consult this table. If it's not here, go back to first principles.</p>
     </div>
@@ -690,10 +719,10 @@ beauty   = constraints × <span class="k">intention</span> ÷ noise</pre>
     </table>
   </section>
 
-  <!-- ============ 11 ANTI ============ -->
+  <!-- ============ 12 ANTI ============ -->
   <section id="anti-patterns">
     <div class="section-head">
-      <p class="section-num">11 · Anti-Patterns</p>
+      <p class="section-num">12 · Anti-Patterns</p>
       <h2 class="section-title">What to Avoid</h2>
       <p class="section-lede">Exceptions are allowed, but the reason should be explicit.</p>
     </div>
