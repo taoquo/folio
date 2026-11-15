@@ -1,0 +1,15 @@
+# The official quote-card case.
+#
+# The line is the opening couplet of 《顺心经》, a text that circulates online as
+# an old poem but has no verifiable author, edition or date. The attribution
+# says so instead of inventing one.
+#
+# `art` names the ink composition, `seal` the two characters the seal carries.
+# Changing `seed` moves the water without moving the type.
+
+quote: 门前流水自潺潺，急也向前，缓也向前。
+source: 《顺心经》· 佚名
+title: 门前流水
+art: water
+seal: 向前
+seed: 19

@@ -1,0 +1,69 @@
+{
+  "format": "folio.quote-card/1",
+  "slug": "true-places",
+  "quote": "It is not down on any map; true places never are.",
+  "source": "Herman Melville, Moby-Dick (1851)",
+  "art": "water",
+  "writing": "horizontal",
+  "language": "en",
+  "page": {
+    "width": 1080,
+    "height": 1350,
+    "scale": 2,
+    "preview": {
+      "format": "webp",
+      "width": 720,
+      "height": 900
+    }
+  },
+  "type": {
+    "size": 104,
+    "lines": 4,
+    "line_height": 1.18,
+    "area": [
+      104,
+      240,
+      836,
+      620
+    ],
+    "box": [
+      104,
+      240,
+      639,
+      491
+    ]
+  },
+  "theme": {
+    "name": "default",
+    "paper": "#F6F0EA",
+    "ink": "#191514"
+  },
+  "seal": {
+    "text": "True Places",
+    "mode": "type",
+    "lines": [
+      "True",
+      "Places"
+    ],
+    "colour": "#B83D2E",
+    "box": [
+      900,
+      1170,
+      84,
+      84
+    ],
+    "contract": [
+      900,
+      1170,
+      84,
+      84
+    ],
+    "min_px": 64
+  },
+  "digests": {
+    "pdf": "17a75d58165a20425eb5871304846fc4b5703fcadaf05ef95b2f05d1954c0d86",
+    "webp": "d991755bc1bf81ed326ba99fc362357049990375f9c5323905a456eb7681d446"
+  },
+  "case": "/Users/shuke/WorkSpace/01Code/04Git2/folio/references/fixtures/quote/true-places/card.yaml",
+  "case_digest": "a1366546bd5725e6dff83acb5e20171d52a8fe5b4d62f8c86c8fb11b30daa836"
+}

@@ -1,0 +1,69 @@
+{
+  "format": "folio.quote-card/1",
+  "slug": "qianmen-liushui",
+  "quote": "门前流水自潺潺，急也向前，缓也向前。",
+  "source": "《顺心经》· 佚名",
+  "art": "water",
+  "writing": "vertical",
+  "language": "zh",
+  "page": {
+    "width": 1080,
+    "height": 1350,
+    "scale": 2,
+    "preview": {
+      "format": "webp",
+      "width": 720,
+      "height": 900
+    }
+  },
+  "type": {
+    "size": 86,
+    "lines": 3,
+    "line_height": 1.0,
+    "area": [
+      0,
+      176,
+      940,
+      770
+    ],
+    "box": [
+      610,
+      176,
+      330,
+      771
+    ]
+  },
+  "theme": {
+    "name": "default",
+    "paper": "#F6F0EA",
+    "ink": "#191514"
+  },
+  "seal": {
+    "text": "向前",
+    "mode": "characters",
+    "lines": [
+      "向",
+      "前"
+    ],
+    "colour": "#B83D2E",
+    "box": [
+      96,
+      1170,
+      84,
+      84
+    ],
+    "contract": [
+      96,
+      1170,
+      84,
+      84
+    ],
+    "min_px": 64
+  },
+  "digests": {
+    "pdf": "05bebc367b5a0b2eaa9c316a7d6bcce26860a54e054849e3cefae2c4dffae693",
+    "webp": "7f3ddd1986d8f82122f1f9779564b1af9c27a29621df0f0dd4e0b6003e778efe"
+  },
+  "case": "/Users/shuke/WorkSpace/01Code/04Git2/folio/references/fixtures/quote/qianmen-liushui/card.yaml",
+  "case_digest": "dd88a4b333815b16af73ea9e74b146d02c95fcd600320586da5ed37fdcc715c0"
+}

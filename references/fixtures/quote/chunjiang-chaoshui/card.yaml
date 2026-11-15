@@ -1,0 +1,12 @@
+# The horizontal official case. Same module, same page, same rules: only
+# `writing` changes, and the line is read across the page instead of down it.
+#
+# The couplet is verifiable -- 张若虚《春江花月夜》, Tang -- so the source names
+# the poet and the poem instead of falling back to 佚名.
+quote: 春江潮水连海平，海上明月共潮生。
+source: 唐 · 张若虚《春江花月夜》
+title: 春江潮水
+art: water
+writing: horizontal
+seal: 春江
+seed: 43

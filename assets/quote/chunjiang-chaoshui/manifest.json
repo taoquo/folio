@@ -1,0 +1,69 @@
+{
+  "format": "folio.quote-card/1",
+  "slug": "chunjiang-chaoshui",
+  "quote": "春江潮水连海平，海上明月共潮生。",
+  "source": "唐 · 张若虚《春江花月夜》",
+  "art": "water",
+  "writing": "horizontal",
+  "language": "zh",
+  "page": {
+    "width": 1080,
+    "height": 1350,
+    "scale": 2,
+    "preview": {
+      "format": "webp",
+      "width": 720,
+      "height": 900
+    }
+  },
+  "type": {
+    "size": 84,
+    "lines": 2,
+    "line_height": 1.45,
+    "area": [
+      104,
+      240,
+      836,
+      620
+    ],
+    "box": [
+      104,
+      328,
+      699,
+      244
+    ]
+  },
+  "theme": {
+    "name": "default",
+    "paper": "#F6F0EA",
+    "ink": "#191514"
+  },
+  "seal": {
+    "text": "春江",
+    "mode": "characters",
+    "lines": [
+      "春",
+      "江"
+    ],
+    "colour": "#B83D2E",
+    "box": [
+      900,
+      1170,
+      84,
+      84
+    ],
+    "contract": [
+      900,
+      1170,
+      84,
+      84
+    ],
+    "min_px": 64
+  },
+  "digests": {
+    "pdf": "dad6aceccc367c41ce25222408f938cd0f6323cd88885e353aea48ca811cca89",
+    "webp": "c054db668b9857f80a929bc600fba3705dce00efc8f804bd367a15affbd10813"
+  },
+  "case": "/Users/shuke/WorkSpace/01Code/04Git2/folio/references/fixtures/quote/chunjiang-chaoshui/card.yaml",
+  "case_digest": "3c914941c7ad98e0ef42f44afa03e2780603013629cd7b525e82bfe25bccf2b6"
+}

@@ -1,0 +1,12 @@
+# The English official case. Latin has no column setting, so the line is read
+# across the page. Its seal carries the card's name in type: a Latin line has no
+# characters to give, and a translated word would turn the mark into a logo.
+#
+# The line is verifiable -- Melville, Moby-Dick, chapter 1, 1851 -- and the
+# source names the book, not the quotation sites that recycle it.
+quote: It is not down on any map; true places never are.
+source: Herman Melville, Moby-Dick (1851)
+title: True Places
+art: water
+writing: horizontal
+seed: 27

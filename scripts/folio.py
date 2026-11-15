@@ -686,6 +686,20 @@ def build_parser() -> argparse.ArgumentParser:
     web_cmd.add_argument("--strict-figures", action="store_true",
                          help="Treat figure advisory diagnostics as build failures.")
 
+    quote_cmd = subparsers.add_parser(
+        "quote-card", help="Build or check an ink quote card from one case file."
+    )
+    quote_cmd.add_argument("--case", help="Case directory, or its card.yaml.")
+    quote_cmd.add_argument("--out", help="Output root (default: dist/quote).")
+    quote_cmd.add_argument("--theme", help="FOLIO_THEME scheme name.")
+    quote_cmd.add_argument("--dsf", type=int, help="PNG pixel scale (default 1).")
+    quote_cmd.add_argument("--check", metavar="DIR", help="Check a card already built.")
+    quote_cmd.add_argument("--check-published", metavar="DIR",
+                           help="Check a tracked card under assets/quote.")
+    quote_cmd.add_argument("--publish", metavar="DIR",
+                           help="Build every official case, then publish into DIR.")
+    quote_cmd.add_argument("--list", action="store_true", help="List the official quote cases.")
+
     web_plan_cmd = subparsers.add_parser(
         "web-plan",
         help="Print the Web layout plan for a built series, and gate the figure fit.")
@@ -890,6 +904,25 @@ def _main(argv: list[str]) -> int:
         if args.strict_figures:
             forwarded.append("--strict-figures")
         return web_main(forwarded)
+    if args.command == "quote-card":
+        from quote_card import main as quote_main
+
+        forwarded: list[str] = []
+        for flag, value in (
+            ("--case", args.case),
+            ("--out", args.out),
+            ("--theme", args.theme),
+            ("--check", args.check),
+            ("--check-published", args.check_published),
+            ("--publish", args.publish),
+        ):
+            if value:
+                forwarded.extend((flag, value))
+        if args.dsf:
+            forwarded.extend(("--dsf", str(args.dsf)))
+        if args.list:
+            forwarded.append("--list")
+        return quote_main(forwarded)
     if args.command == "web-plan":
         from web_plan import main as plan_main
 

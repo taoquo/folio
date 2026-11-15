@@ -175,3 +175,50 @@ jobs:
           path: |
             dist/web/*/metrics.json
             dist/web/*/plan.json
+
+  quote-cards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements-ci.txt
+            requirements-nightly.txt
+      - name: Install system dependencies
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          poppler-utils shared-mime-info unzip zip
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements-ci.txt
+          python -m pip install --disable-pip-version-check -r requirements-nightly.txt
+          python -m playwright install --with-deps chromium
+
+      # The card is compiled by Chromium, so the nightly tier is where the seal
+      # contract is measured rather than read off a declared box. The fast gate
+      # keeps the rules and the tests; this job keeps the render.
+      - name: Build the official quote cards
+        run: |
+          for case in references/fixtures/quote/*/; do
+            python scripts/folio.py quote-card --case "$case"
+          done
+      - name: Check the seal, the page and the artifacts
+        run: |
+          for card in dist/quote/*/; do
+            python scripts/folio.py quote-card --check "$card"
+          done
+      - name: Upload the cards
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quote-cards
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            dist/quote/*/card.pdf
+            dist/quote/*/card.png
+            dist/quote/*/manifest.json
