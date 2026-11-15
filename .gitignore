@@ -65,3 +65,14 @@ dist/color-schemes/
 /docs/exploration/color-font-prototype-report.md
 /docs/exploration/color-font-remediation-plan.md
 /docs/exploration/drawing-series-bridge-plan.md
+
+# The quote card's investigation. The three study directories are 30 MB of
+# render sweeps with their own build scripts; `quote-faces/` keeps the notes and
+# the two summary sheets the design settled on, and the comparison sheets beside
+# them stay local.
+/docs/exploration/quote-ink/
+/docs/exploration/quote-samples/
+/docs/exploration/quote-styles/
+/docs/exploration/quote-faces/*.png
+!/docs/exploration/quote-faces/quote-cards-gallery.png
+!/docs/exploration/quote-faces/horizontal-setting.png

@@ -265,6 +265,42 @@ python3 scripts/check_web.py dist/web/attention/attention/index.html --level 3
 
 这条路径不引入 Web 应用框架：没有组件库、路由、客户端状态或暗色模式开关。
 
+### 引语卡
+
+一句旧文，做成一张分享卡：一幅笔墨，印章落在句子收笔的那一角，字按读它的方向排。类型名叫 `quote-card`（引语卡），和 `one-pager`、`changelog` 这些排版同一个命名法，一张卡就是一个案例文件。书写方向由案例里的 `writing` 决定：`vertical`（默认）中文自右向左成列，`horizontal` 一段左对齐的横排。两种都是 1080×1350 的同一张纸。
+
+<a href="assets/quote/qianmen-liushui/card.pdf"><img src="assets/quote/qianmen-liushui/card.webp" alt="竖排引语卡：门前流水自潺潺" width="32%"></a> <a href="assets/quote/chunjiang-chaoshui/card.pdf"><img src="assets/quote/chunjiang-chaoshui/card.webp" alt="横排引语卡：春江潮水连海平" width="32%"></a> <a href="assets/quote/true-places/card.pdf"><img src="assets/quote/true-places/card.webp" alt="英文引语卡：true places never are" width="32%"></a>
+
+上面三张就是 `assets/quote/` 里随仓库发布的成套卡片：PDF 是交给印刷的那一页，
+WebP 是网页直接画的那张图。
+
+```text
+references/fixtures/quote/qianmen-liushui/      竖排
+  card.yaml          quote、source、title、art、seal、seed
+references/fixtures/quote/chunjiang-chaoshui/   横排（中文）
+  card.yaml          同样的字段，另加 `writing: horizontal`
+references/fixtures/quote/true-places/          横排（英文）
+  card.yaml          同样的字段；英文卡的印章用卡片自己的名字刻字
+```
+
+```bash
+python3 scripts/folio.py quote-card --case references/fixtures/quote/qianmen-liushui
+python3 scripts/folio.py quote-card --check dist/quote/qianmen-liushui
+python3 scripts/folio.py quote-card --list
+python3 scripts/folio.py quote-card --publish assets/quote
+python3 scripts/folio.py quote-card --check-published assets/quote/true-places
+```
+
+一次构建在 `dist/quote/<slug>/` 下写出 `card.pdf`、`card.png`、`card.webp` 和 `manifest.json`。PDF 里的字仍然是字，墨仍然是矢量。WebP 是同一页 720 px 的屏幕版：纸纹本身就是噪点，无损存一份要好几 MB，网页只需要一张图。`--publish` 把 PDF 与 WebP 复制进随仓库跟踪的 `assets/quote/`，首页读的就是这一份，manifest 也裁成实际发布的那几个文件；`--check-published` 用 manifest、产物摘要和案例本身核对这份副本，不需要浏览器。字段、几何、印章规则与验收命令的完整说明见 `references/quote-cards.md`。
+
+**横排是同一张纸换个读法，不是把纸转过来。** 变的是字走的方向：中文可以自左向右排，英文也才有得排。中文在标点处断行——一句一行，绝不在句子中间断开；英文在同一批标点处断句，每一句再按词换行，所以整列不会把短语拦腰截断。两种语言各带自己的字距、行距、栏宽与字号上限，拉丁字面只在那张用得上的卡里内嵌；字块按量出来的高度落在水面之上的纸面上，而不是在字号区里居中。字号上限刻意低于纸能装下的尺寸：顶到纸边的字块是海报，卡片要的是让人读到那一句。页面、字号区、字号收敛和印章落角都出自同一张几何表，所以换方向只是案例里的一个字段，闸门按 manifest 声明的方向判页面与落角。浏览器还负责定横排的字号与位置：构建先量字块，把定稿字号和落点写回 `card.html` 再打印，存下来的就是印出来的那一页。
+
+**卡自带两副字面，跟着项目一起发。** 中文用汇文明朝体，英文用 Cormorant Garamond（可变字体，取 550 权重），印章跟着卡片走：中文卡的两个字用同一副明朝体，英文卡的名字用同一副 Cormorant 大写刻印。两份字体都在 `assets/fonts/` 里，随仓库一起走，不做卡的人不必再去下载。两者都是有刻意的印刷字面：放到这个字号，一粗一细的笔锋正是墨已经在做的事；明朝体最接近的一支拉丁旧体正是 Cormorant——加尔蒙体由书法切出，同样在收笔处骤然转细。它的轻端在卡上会显得比中文淡，所以取 550，让竖笔带着与明朝体等量的墨。缺了字面，构建直接报错停下，不让浏览器悄悄换一副——换过的那张卡照样能出图，也照样像模像样，只是字错了。
+
+**为什么这条路径不走 WeasyPrint。** 这张卡要用 `writing-mode: vertical-rl`、SVG 滤镜（`feTurbulence`、`feDisplacementMap`）和 `mix-blend-mode`。在本仓库锁定的 WeasyPrint 68 上实测，三样都会被丢掉：竖排变横排，滤镜消失，混合模式无效。所以卡走 Chromium 的打印路径——也就是 Web 阅读页已经在用的同一个浏览器依赖（`requirements-nightly.txt`）。构建模块和它的静态闸门都不 import Playwright，只有渲染那一步需要。
+
+**印章是硬约束。** 每张卡的朱红印章都落在句子收笔的那一角——自右向左成列的落在左下角，自左向右横排的落在右下角——84 px 见方，距该侧边缘与下边各 96 px，印面刻字。中文卡刻两个字（案例里可指定，否则取句末两字）；英文句子没有汉字可摘，翻一个词又成了商标，所以英文卡刻的是卡片自己的名字——取 `title`，案例里写了 `seal:` 就用它——用 Cormorant 的小号大写排进同一方印。出处一行让到印章空出的那一角。它无条件输出，位置只在 `scripts/quote_card.py` 的几何表里算一次；`--check` 会判定不合格的卡：实测位置离开角落、小于 64 px、偏离约定位置，或印色不是朱砂（`Q-SEAL-*`）。纸色与墨黑取自主题档案，换 `FOLIO_THEME` 会重排整张纸；颜料不跟。印章是纸上的印泥，不是界面的强调色，所以任何色系下都保持朱砂 `#B83D2E`。
+
 ### 图表路由
 
 不需要自己先挑图表类型。描述表达意图，让 Folio 来路由。

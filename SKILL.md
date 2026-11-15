@@ -1,6 +1,6 @@
 ---
 name: folio
-description: 'Typeset professional documents: one-pagers, long docs, letters, portfolios, resumes, slide decks, equity reports, and changelogs. Warm parchment, cinnabar-coral accent, serif-led hierarchy. CN uses LXGW WenKai, EN uses Charter. Triggers on "做 PDF / 排版 / 一页纸 / 白皮书 / 作品集 / 简历 / PPT / slides / 研报 / 更新日志", or "build me a resume / make a one-pager / design a slide deck / turn this into a PDF / write an equity report / format release notes / make this presentable".'
+description: 'Typeset professional documents: one-pagers, long docs, letters, portfolios, resumes, slide decks, equity reports, changelogs, and ink quote cards. Warm parchment, cinnabar-coral accent, serif-led hierarchy. CN uses LXGW WenKai, EN uses Charter. Triggers on "做 PDF / 排版 / 一页纸 / 白皮书 / 作品集 / 简历 / PPT / slides / 研报 / 更新日志 / 引语卡 / 金句卡", or "build me a resume / make a one-pager / design a slide deck / turn this into a PDF / write an equity report / format release notes / make this presentable".'
 ---
 
 # folio
@@ -114,6 +114,42 @@ Always use `CHEATSHEET.md` and `references/*.md` for design, writing, production
 > Long deck (>20 slides): also read Deck Recipe (design.md section 8).
 
 If unsure, ask a one-liner about the scenario rather than guess.
+
+### Quote cards (引语卡)
+
+When the user asks for a shareable card for one line -- a poem, a lyric, a film
+line, a quotation -- use the quote card, not a one-pager. One line, one ink
+composition, one seal. The page is 1080x1350; `writing` decides how the line is
+read. `vertical` (the default) sets Chinese in columns from the right edge;
+`horizontal` sets one left-aligned block and is the only setting for English.
+
+- Case file: `references/fixtures/quote/<slug>/card.yaml` (`quote`, `source`,
+  `title`, `art`, `writing`, `seal`, `seed`). Copy an official case as the
+  starting point: `qianmen-liushui` (vertical), `chunjiang-chaoshui`
+  (horizontal Chinese) or `true-places` (horizontal English).
+- Build: `python3 scripts/folio.py quote-card --case references/fixtures/quote/<slug>`
+- Check: `python3 scripts/folio.py quote-card --check dist/quote/<slug>`
+- Full usage -- fields, geometry, seal rules, outputs, gate ids -- is in
+  `references/quote-cards.md`.
+
+The card has its own two faces, both in `assets/fonts/`: Chinese sets in Huiwen
+Mincho (`HuiwenMincho-Regular.ttf`), Latin in Cormorant Garamond
+(`CormorantGaramond-Variable.ttf`, weight 550). They ship with the repository; a
+build refuses to run when either file is missing rather than fall back to a
+system face.
+
+Attribution is content, not decoration: use the source the line actually has,
+and write 佚名 when no author can be verified. Never invent one.
+
+The vermilion seal in the corner its line ends in -- the lower left for columns
+read right to left, the lower right for a block read across -- is mandatory on
+every card (`references/design.md` section 11). Do not move it, shrink it below
+64 px, drop it, or add a second one. Its content is type: a Chinese card's seal
+holds two characters (the case may name them, else the line's last two), and an
+English card's seal holds the card's own name in tracked capitals -- its title by
+default, or the case's `seal:` -- never a Chinese character on an English card
+and never initials. Its red is cinnabar (#B83D2E) under every scheme. A Chinese line breaks at its
+punctuation; never let a horizontal card break a clause across two lines.
 
 ### Web reading pages
 
@@ -470,7 +506,7 @@ Visual anomalies (tag double rectangle, font fallback, page break issues) -> `pr
 - No separate sans: `--sans: var(--serif)`, one font per page
 - Fallback: Georgia (cross-platform) / Palatino / Times New Roman
 
-Font files next to HTML with relative `@font-face` paths is the most stable setup. `scripts/package-skill.sh` excludes LXGW WenKai TTFs from the Claude Desktop ZIP.
+Font files next to HTML with relative `@font-face` paths is the most stable setup. `scripts/package-skill.sh` excludes the LXGW WenKai TTFs and the quote card's two faces from the Claude Desktop ZIP: the archive is capped at 5MB and the Chinese faces are about 24MB each. Both stay in the repository, so a checkout needs no download.
 
 **Font auto-recovery (Claude Desktop)**
 

@@ -4,6 +4,21 @@ Release highlights for the Folio design system and its Drawing DSL. Each entry l
 full bilingual release notes. Historical notes live in `docs/releases/`; the note for the
 current release stays at the repository root so packaging and release tooling can find it.
 
+## Unreleased - quote cards
+
+One classic line per card, drawn in ink and closed by a seal. A new layout type beside the
+document templates.
+
+- Added the `quote-card` layout: one case file per card, one 1080×1350 page, compiled through Chromium because the pinned WeasyPrint drops vertical writing, SVG filters and blend modes.
+- Made the vermilion seal a constraint rather than a decoration: 84 px in the corner the line ends in -- the lower left for columns read right to left, the lower right for a block read across -- cinnabar under every scheme, emitted unconditionally and gated by `Q-SEAL-*`. The source line takes the corner the seal leaves free, so a vertical card closes bottom-left over a bottom-right attribution.
+- Made writing direction a case field: `vertical` columns or a `horizontal` block on the same page, with the type area, type fit and seal corner from one geometry table.
+- Set a horizontal card to its language: Chinese breaks at its punctuation, Latin breaks at the same marks and wraps each clause at its spaces, each carries its own tracking, leading, measure and ceiling, and the Latin face is embedded only where it is used.
+- Kept a horizontal block from reading as a poster: each language has a ceiling below the page's bound (Chinese 84 px, Latin 104 px), the Latin line sets in a column at 0.765 of the type area, and the settled block is placed on the paper above the ink instead of centred in its area or hung from the margin.
+- Gave the card its own two faces, both shipped in `assets/fonts/`: 汇文明朝体 for Chinese and Cormorant Garamond for Latin, set at weight 550 on its variable axis so its stems carry the Mincho's ink, with each card's seal set in its own face. A build now refuses a missing face instead of letting the browser substitute one, and the faces are named into the `@font-face` descriptors, where a `var()` is dropped without a warning.
+- Set a Latin card's seal in Latin: English has no characters to give the mark, and a translated word turns it into a logo, so the seal carries the card's own name -- its title, or `seal:` when the case names it -- in tracked capitals sized to the 84 px mark.
+- Added three official cases -- `qianmen-liushui` (vertical), `chunjiang-chaoshui` (horizontal Chinese) and `true-places` (horizontal English) -- and a nightly job that builds and checks every card.
+- Published the three official cards under `assets/quote/` and gave both homepages a Quote Cards section: the tracked copy carries the PDF and a 720 px WebP, with a manifest cut down to those two files, and `--check-published` holds it to its digests and to the case it came from without a browser.
+
 ## Unreleased - the web reading page
 
 A static reading-page scenario built from the same engine, and the checks that

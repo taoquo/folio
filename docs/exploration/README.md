@@ -34,7 +34,12 @@
 | [web-scenario-repositioning.md](web-scenario-repositioning.md) | Web 场景的重新定位（假说与选项） | 2026-10-24 | 已被取代 | 随仓库 | 由下一项收束为具体方案 |
 | [web-reading-scenario-design.md](web-reading-scenario-design.md) | Web 阅读页场景的重设方案 | 2026-10-24 | 已采纳 | 随仓库 | `references/web/`、`scripts/build_web.py`、`W-*` / `V-*` 规则 |
 
-标为「本地」的七篇是工作笔记，按 `.gitignore` 留在本机、不随仓库发布。它们在
+| [quote-faces/README.md](quote-faces/README.md) | 引语卡的字面、墨色与横排字号：从打字机到 Cormorant，从形状印到卡名印 | 2026-11-15 | 已采纳 | 随仓库 | `scripts/quote_card.py`、`references/quote-cards.md`、`assets/quote/` |
+| `quote-ink/README.md` | 墨法：九种水墨组织的对照与筛选 | 2026-11-15 | 已采纳 | 本地 | `scripts/quote_card.py` 的 `ART_KINDS` |
+| `quote-samples/README.md` | 案例与句子的挑选：可核实的出处与适合成卡的长短 | 2026-11-15 | 已采纳 | 本地 | `references/fixtures/quote/` |
+| `quote-styles/README.md` | 卡面排法：竖排、横排与字号梯度的对照 | 2026-11-15 | 已采纳 | 本地 | `references/quote-cards.md` 的几何表 |
+
+标为「本地」的十篇是工作笔记，按 `.gitignore` 留在本机、不随仓库发布。它们在
 表内只写文件名，因为链接在克隆下来的仓库里会失效；读正文请用本机的工作目录。
 
 ## 维护规则

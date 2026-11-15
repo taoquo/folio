@@ -950,3 +950,86 @@ figure img,
 ```
 
 Apply this rule to any `<img>` placed inside a fixed-size container. For `object-fit: contain` (slides, logos), `object-position` has no visible effect; omit it.
+
+---
+
+## 11. Quote cards
+
+A quote card is one line, one ink composition, and one seal. It is a share
+card, not a page of a document: one 1080×1350 page, no header, no footer, no
+page number. The type is `quote-card` (引语卡); the case file is
+`references/fixtures/quote/<slug>/card.yaml`.
+
+**Composition.** The page never turns; the line may run either way. Chinese
+sets vertically by default, right to left, broken at the line's own
+punctuation — one column per clause. The inset is the page's only other
+structure: type against the right edge, ink in the lower right, the seal in the
+corner the line ends in, the source in the corner it leaves, paper everywhere
+else. Nothing is centred in its box: a horizontal block sits on the paper above
+the ink, not in the middle of its area, because a block centred in the area
+reads low once the seal and the source take the bottom of the card. The empty
+area is the design, not leftover space.
+
+**Two writing modes, one composition rule.** `writing: vertical` (the default)
+is the column setting; `writing: horizontal` is a case field, not a second type.
+A horizontal card keeps the page and hangs one left-aligned block on the paper
+above the ink, because that is the only setting a Latin line has and the
+setting a Chinese couplet may ask for. Chinese breaks at its
+punctuation — one clause per line, never a line through the middle of one —
+and a Latin line breaks at the same marks, then wraps each clause at its
+spaces: a column that wraps the whole sentence wherever the measure runs out
+cuts phrases in half. Each language carries its own tracking, leading, measure
+and ceiling, and the Latin face is embedded only for the card that uses it. The
+ceiling matters as much as the measure: a block set at the page's bound is a
+poster, and the reader should find the line rather than be told it. The page,
+the type area, the type fit, the source position and the seal corner all come
+from one geometry table, so a case names the mode and every rule follows it;
+the gate checks the page and the corner against the mode the manifest declares.
+
+**Type.** The card has its own two faces, both in `assets/fonts/` and both part
+of the project, so a card never waits on a download: 汇文明朝体 (Huiwen Mincho)
+for Chinese and Cormorant Garamond for Latin. Both are printed faces with a real
+thick-to-hairline stroke, which is the modulation the card's ink is already
+doing; a text face at this size goes flat. Cormorant is the Latin revival
+closest to a Ming's pen — a Garamond cut from calligraphy, with the same abrupt
+turn into a hairline — and it is set on its weight axis at 550, where its stems
+carry the ink the Mincho has; at the face's own light end the Latin reads paler
+than the Chinese beside it. Chinese is tracked open and led loose, Latin tight
+and close, and the seal set in the card's own face -- the Mincho's two characters
+on a Chinese card, Cormorant's capitals on a Latin one -- so the mark belongs to
+the page. A face is named literally: a descriptor written with
+`var()` is dropped without a warning, and the page then renders in whatever
+system face happens to share the name — it builds, it looks plausible, and it
+is the wrong typeface. The build refuses a missing face for the same
+reason: the browser would substitute one silently.
+
+**Ink.** The compositions are drawn, not sourced: hand-set centrelines,
+strokes whose weight varies along the line, a displacement filter that breaks
+the edge, and a fractal-noise paper. Colour is the theme's paper, its ink black
+and a five-step ramp between them, one fixed mineral tone (花青) for water or
+foliage, and 朱砂 for the seal. No second palette.
+
+**The seal is an invariant.** Every card carries a vermilion seal in the corner
+its line ends in: the lower left when the line runs down in columns read right
+to left, the lower right when it runs across from the left. Use it on every
+card; there is no variant without it.
+
+| Property | Value | Why |
+|---|---|---|
+| Position | 96 px inset from the sealed edge and from the bottom | It closes the page where the reading ends, and leaves the opposite corner to the source; an inset edge reads as placed, a corner-touching block reads as a sticker |
+| Size | 84 px square, floor 64 px | Large enough to be a mark, small enough to stay secondary to the line |
+| Colour | 朱砂 `#B83D2E`, fixed across schemes | A seal is pigment on paper, not a UI accent; the paper and ink black follow the scheme, the pigments do not |
+| Content | two characters on a Chinese card, the card's name on a Latin one | Two characters stacked read as one word in the reader's script; a Latin line has no characters to give and a translated word would read as a logo, so an English card sets its own name in tracked capitals inside the same mark |
+| Edge | displacement filter, 2–3 px | A stamped edge; a crisp rectangle reads as a UI badge |
+
+Avoid: a seal in the corner the line does not end in, a seal under 64 px, a
+second seal on one card, a decorative red block that is not the seal, or a seal
+recoloured to match a non-red scheme.
+
+**Verification.** `scripts/quote_card.py --check` reads the built card and its
+manifest: the seal element, its measured box against the contract, its colour
+against the cinnabar pigment, the page size against the writing mode the
+manifest declares, the measured type box against the type area, and the
+digests of `card.pdf` and `card.png`. `Q-PAGE-01`/`Q-PAGE-02`,
+`Q-SEAL-01` through `Q-SEAL-05` and `Q-TYPE-01` through `Q-TYPE-04` are
+failures, not warnings.

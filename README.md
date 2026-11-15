@@ -297,6 +297,99 @@ the layout and `scripts/web_verify.py` compares it with `plan.json` under the
 This path does not add a Web app framework: no component library, no router, no
 client state, no dark-mode switch.
 
+### Quote cards
+
+One classic line, set as a share card: an ink composition, a vermilion seal in
+the corner the line ends in, and the line set either way it is read. The type is
+`quote-card` (引语卡), named like the other layouts (`one-pager`, `changelog`),
+and one card is one case file. A case picks its writing mode with `writing`:
+`vertical` (the default) sets Chinese in columns from the right edge,
+`horizontal` sets one left-aligned block. The page is 1080×1350 either way.
+
+<a href="assets/quote/qianmen-liushui/card.pdf"><img src="assets/quote/qianmen-liushui/card.webp" alt="Vertical quote card: 门前流水自潺潺" width="32%"></a> <a href="assets/quote/chunjiang-chaoshui/card.pdf"><img src="assets/quote/chunjiang-chaoshui/card.webp" alt="Horizontal quote card: 春江潮水连海平" width="32%"></a> <a href="assets/quote/true-places/card.pdf"><img src="assets/quote/true-places/card.webp" alt="English quote card: true places never are" width="32%"></a>
+
+The three cards above are the published set under `assets/quote/`: the PDF is
+the page a printer takes, the WebP is the image a site draws.
+
+```text
+references/fixtures/quote/qianmen-liushui/      vertical
+  card.yaml          quote, source, title, art, seal, seed
+references/fixtures/quote/chunjiang-chaoshui/   horizontal, Chinese
+  card.yaml          the same fields, plus `writing: horizontal`
+references/fixtures/quote/true-places/          horizontal, English
+  card.yaml          the same fields; the seal takes the card's name in type
+```
+
+```bash
+python3 scripts/folio.py quote-card --case references/fixtures/quote/qianmen-liushui
+python3 scripts/folio.py quote-card --check dist/quote/qianmen-liushui
+python3 scripts/folio.py quote-card --list
+python3 scripts/folio.py quote-card --publish assets/quote
+python3 scripts/folio.py quote-card --check-published assets/quote/true-places
+```
+
+A build writes `card.pdf`, `card.png`, `card.webp` and `manifest.json` under
+`dist/quote/<slug>/`. The PDF keeps its text as text; the ink stays vector.
+The WebP is the same page at 720 px for a screen, because the paper's grain is
+noise and a lossless copy of it runs to megabytes. `--publish` copies the PDF
+and the WebP into the tracked `assets/quote/` tree the homepages read, cutting
+the manifest down to the files that travel; `--check-published` verifies that
+copy against its manifest, its artifacts and the case it was built from, and
+needs no browser. The full field list, geometry, seal rules and verification
+matrix are in `references/quote-cards.md`.
+
+**Horizontal is the same page, read across.** The page never turns: what
+changes is the direction the type runs, so a Chinese couplet can be set
+left-to-right and a Latin line can be set at all. Chinese breaks at its
+punctuation — one clause to a line, never a line through the middle of one —
+and a Latin line breaks at the same marks before wrapping each clause at its
+spaces, so the column never cuts a phrase in half. The two languages carry
+their own tracking, leading, measure and ceiling, the Latin face is embedded
+only for the card that uses it, and the type block is placed by its measured
+height on the paper above the ink rather than centred in its area. The ceiling
+is deliberately below what the page holds: a block set at the page's bound is a
+poster, and the reader should find the line. Page size, type area, type fit and
+seal corner all come from one geometry table, so a card changes its writing
+mode with one field, and the gate checks the page and the corner against the
+mode the manifest declares.
+
+**The card's own two faces ship with it.** Chinese sets in 汇文明朝体 (Huiwen
+Mincho), Latin in Cormorant Garamond, set at 550 on its variable axis so its
+stems carry the Mincho's ink, with the seal set in the same face as its card:
+the Mincho's two characters on a Chinese card, Cormorant's capitals on an
+English one. Both files are in `assets/fonts/` with the rest of the project,
+so a card never waits on a download. Both are printed faces: at display size
+they carry the modulation between a thick stroke and a hairline that the ink is
+drawing anyway. A build refuses a missing face rather than let the browser
+substitute one — a substitute builds, and looks plausible, and is the wrong
+typeface.
+
+**Why this path is not WeasyPrint.** The card needs `writing-mode:
+vertical-rl`, SVG filters (`feTurbulence`, `feDisplacementMap`) and
+`mix-blend-mode`. Measured on the pinned WeasyPrint 68, all three are dropped:
+the line sets horizontally, the filters vanish, the blend is ignored. Cards
+therefore compile through Chromium's print path — the same browser dependency
+the Web tier already carries in `requirements-nightly.txt`. Neither the build
+module nor its static gate imports Playwright; only the render does. The
+browser is also what settles a horizontal card's size: the build measures the
+set block, writes the settled size back into `card.html`, and prints that page,
+so the stored HTML is the page that was printed.
+
+**The seal is a constraint.** Every card ends with a vermilion seal in the
+corner its line ends in — the lower left for columns read right to left, the
+lower right for a block read across — 84 px square, inset 96 px from the sealed
+edge and from the bottom, carrying type. A Chinese card's seal holds two
+characters: the case may name them, otherwise they are the last two of the line.
+A Latin line has none to give, and a translated word would turn the mark into a
+logo, so an English card's seal sets the card's own name — its `title`, or
+`seal:` when the case names it — in tracked capitals inside the same mark. The
+source line takes the corner the seal leaves. It is emitted unconditionally, its box comes from one geometry
+table in `scripts/quote_card.py`, and `--check` fails a card whose measured box
+leaves the corner, drops below 64 px, drifts from the contract, or whose seal is
+not drawn in cinnabar (`Q-SEAL-*`). The paper and the ink black follow the theme
+profile, so `FOLIO_THEME` re-sets the page; the pigments do not. A seal is ink on
+paper, not a UI accent, so it stays 朱砂 `#B83D2E` under every scheme.
+
 ### Diagram routing
 
 You do not have to pick a diagram type yourself. Describe the communication intent and let Folio route it.
