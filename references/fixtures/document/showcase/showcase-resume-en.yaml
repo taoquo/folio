@@ -29,7 +29,7 @@ content:
   "{{STAGE_TITLE}}": "Head of Product"
   "{{One sentence on what this stage meant.}}": "Three days to half a day."
   "{{PROJECT_NAME}}": "Lin Zhiyuan"
-  "{{PROJECT_TYPE}}": "Metric dictionary: defining every business line's metrics from scratch."
+  "{{PROJECT_TYPE}}": "Metric dictionary"
   "{{ROLE - e.g. tech lead}}": "Three days to half a day."
   "{{~40 words: what the project is, why it existed, what your seat at the table was.}}": "Metric dictionary: defining every business line's metrics from scratch."
   "{{~55 words: technical approach, key decisions, execution path.}}": "Define the metric once, then let every tool read that definition."
