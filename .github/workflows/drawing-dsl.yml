@@ -254,8 +254,8 @@ jobs:
         run: python -m unittest discover -s tests
       # The accessibility measurement, the quality report, the orphan check and
       # the placeholder check below read the published examples. `assets/examples/`
-      # is ignored by git, so on a clean checkout the measurement fails for want
-      # of a PDF and the other three pass having read nothing.
+      # is ignored by git, so on a clean checkout the measurement and the orphan
+      # check fail for want of a PDF, and the other two pass having read nothing.
       - name: Build every target
         run: python scripts/build.py
       - name: Render all V4 minimal fixtures
