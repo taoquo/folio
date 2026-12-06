@@ -54,7 +54,7 @@ profiles:
   folio-editorial-en-v1:
     language: en-us-v1
     body:
-      family: [Source Serif 4, Charter, Georgia, Palatino, Times New Roman]
+      family: [Source Serif 4, LXGW WenKai, Charter, Georgia, Palatino, Times New Roman]
       size_pt: 10.5
       leading: 1.55
       weight: 400

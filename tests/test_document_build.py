@@ -97,7 +97,10 @@ class BuildEquivalenceTests(TestCase):
                     self.assertEqual(legacy.pages, ir.pages)
 
     def test_an_invalid_document_is_refused_rather_than_rendered(self) -> None:
-        # The writer must not paper over a document the validator rejected.
+        # An empty string is not a value. The validator has no rule about it, so
+        # the writer is the one that reports the slot as open and the build is
+        # the one that refuses. What must not happen is a page that prints the
+        # slot's instructions, or a traceback with no context.
         import tempfile
 
         data = _fixture()
@@ -106,10 +109,95 @@ class BuildEquivalenceTests(TestCase):
         broken["content"]["{{文档主标题（serif，2 行内，动词+名词结构最好）}}"] = ""
 
         with tempfile.TemporaryDirectory() as tmp:
-            outcome = document_build.build_ir(broken, Path(tmp) / "out.pdf")
-        # Either it renders with the value absent, or it refuses; what it must
-        # not do is raise a traceback with no context.
-        self.assertTrue(outcome.error is None or "validation" in (outcome.error or ""))
+            out = Path(tmp) / "out.pdf"
+            outcome = document_build.build_ir(broken, out)
+            self.assertFalse(out.exists())
+        self.assertIn("unfilled", outcome.error or "")
+        self.assertEqual(1, len(outcome.missing))
+
+
+class UnfilledSlotTests(TestCase):
+    """A document that would print `{{...}}` is refused, whichever path builds it.
+
+    The engine fills the template's slots; a slot nothing can fill is a gap in
+    the content, not a rendering detail. Both paths stop before the renderer,
+    because a PDF whose page count, fonts and metadata are all correct is still
+    the wrong document when a reader sees the instructions.
+    """
+
+    OPEN = (
+        "EYEBROW - e.g. Proposal / Report / Exec Summary",
+        "Document headline - verb-led, fits in two lines, bookish.",
+    )
+
+    def _without_open_slots(self) -> dict:
+        data = _fixture("canonical-en-one-pager")
+        broken = dict(data)
+        content = dict(data.get("content") or {})
+        for name in self.OPEN:
+            del content[f"{{{{{name}}}}}"]
+        broken["content"] = content
+        return broken
+
+    def _assert_refused(self, outcome, out: Path) -> None:
+        self.assertFalse(out.exists(), "a refused build must not leave a PDF behind")
+        self.assertIsNone(outcome.pages)
+        self.assertEqual(sorted(self.OPEN), sorted(outcome.missing))
+        self.assertIn("2 unfilled placeholder(s)", outcome.error or "")
+        for name in self.OPEN:
+            self.assertIn(f"{{{{{name}}}}}", outcome.error or "")
+
+    def test_the_ir_path_refuses_and_names_the_open_slots(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out.pdf"
+            outcome = document_build.build_ir(self._without_open_slots(), out)
+            self._assert_refused(outcome, out)
+        self.assertEqual("ir", outcome.pipeline)
+
+    def test_the_legacy_path_refuses_and_names_the_open_slots(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out.pdf"
+            outcome = document_build.build_legacy(self._without_open_slots(), out)
+            self._assert_refused(outcome, out)
+        self.assertEqual("legacy", outcome.pipeline)
+
+    def test_every_mode_refuses(self) -> None:
+        import tempfile
+
+        for mode in pipeline.MODES:
+            with self.subTest(mode=mode):
+                with tempfile.TemporaryDirectory() as tmp:
+                    out = Path(tmp) / "out.pdf"
+                    outcome = document_build.build(
+                        self._without_open_slots(), out, pipeline=mode
+                    )
+                    self._assert_refused(outcome, out)
+
+    def test_the_report_lists_every_open_slot(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            outcome = document_build.build_ir(self._without_open_slots(), Path(tmp) / "out.pdf")
+        text = document_build.render_text(outcome)
+        for name in self.OPEN:
+            self.assertIn(f"    unfilled  {{{{{name}}}}}", text)
+        self.assertNotIn("not a defect", text)
+        payload = outcome.to_json()
+        self.assertEqual(sorted(self.OPEN), sorted(payload["missing"]))
+        self.assertEqual(2, payload["missing_count"])
+
+    def test_a_complete_document_reports_no_open_slot(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            outcome = document_build.build_ir(_fixture("canonical-en-one-pager"), Path(tmp) / "out.pdf")
+        self.assertIsNone(outcome.error)
+        self.assertEqual([], outcome.missing)
+        self.assertNotIn("missing", outcome.to_json())
 
 
 class ProjectionIntegrationTests(TestCase):

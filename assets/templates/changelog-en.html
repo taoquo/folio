@@ -16,6 +16,9 @@
   @font-face { font-family: "JetBrains Mono"; src: url("../fonts/JetBrainsMono.woff2") format("woff2"); font-weight: 400; font-style: normal; }
   @font-face { font-family: "JetBrains Mono"; src: url("../fonts/JetBrainsMono.woff2") format("woff2"); font-weight: 500; font-style: normal; }
   @font-face { font-family: "Source Serif 4"; src: url("../fonts/SourceSerif4Variable-Roman.ttf") format("truetype"); font-weight: 200 900; font-style: normal; }
+  /* What Source Serif 4 lacks -- CJK, a star, a circled number -- comes from the bundled Chinese face, not from the host. */
+  @font-face { font-family: "LXGW WenKai"; src: url("../fonts/LXGWWenKai-Regular.ttf") format("truetype"), local("LXGW WenKai"), local("霞鹜文楷"); font-weight: 400; font-style: normal; }
+  @font-face { font-family: "LXGW WenKai"; src: url("../fonts/LXGWWenKai-Medium.ttf") format("truetype"), local("LXGW WenKai"), local("霞鹜文楷"); font-weight: 500; font-style: normal; }
 
   @page {
     size: A4;
@@ -40,7 +43,7 @@
     --color-border-soft: #E5DBCD;
     --color-accent-tag:    #F1D2CC;
 
-    --serif: "Source Serif 4", Charter, Georgia,
+    --serif: "Source Serif 4", "LXGW WenKai", Charter, Georgia,
              Palatino, "Times New Roman", serif;
     --sans: var(--serif);
     --mono:  "JetBrains Mono", "SF Mono", "Fira Code",

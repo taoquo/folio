@@ -107,6 +107,11 @@
             "overflow": {
               "type": "integer",
               "minimum": 0
+            },
+            "unfilled": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many placeholders the template may still show once the fixture's values and the structural defaults are applied. Omit it for a fixture that is partial by design; declare 0 for a document a reader could receive."
             }
           }
         },

@@ -16,6 +16,7 @@ Usage:
     python3 scripts/determinism.py                      # every HTML target, 3 repeats
     python3 scripts/determinism.py resume-en            # one target
     python3 scripts/determinism.py --repeat 5 --format json
+    python3 scripts/determinism.py --repeat 3 --format json --output dist/reports/determinism.json
 """
 
 from __future__ import annotations
@@ -231,6 +232,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--repeat", type=int, default=3, help="renders per target (default: 3)")
     parser.add_argument("--dpi", type=int, default=DEFAULT_DPI, help="raster DPI for comparison")
     parser.add_argument("--format", choices=("text", "json"), default="text")
+    parser.add_argument("--output", type=Path, help="write the JSON report here")
     parser.add_argument("--keep", type=Path, help="keep rendered PDFs in this directory")
     args = parser.parse_args(argv)
 
@@ -257,8 +259,13 @@ def main(argv: list[str]) -> int:
             for target in targets:
                 results.append(check_target(target, args.repeat, workdir, args.dpi))
 
+    payload = [r.to_dict() for r in results]
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
     if args.format == "json":
-        print(json.dumps([r.to_dict() for r in results], indent=2, ensure_ascii=False))
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
         print(render_text(results, args.repeat))
 

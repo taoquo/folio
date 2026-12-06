@@ -125,7 +125,7 @@ def _page_lines(pdf: Path, page: int):
     """The lines of one page, in reading order."""
     import artifact_inspector
 
-    words, _ = artifact_inspector._words_by_page(pdf)
+    words, _ = artifact_inspector.words_by_page(pdf)
     if page < 1 or page > len(words):
         return []
     return artifact_inspector._group_lines(words[page - 1], page)
@@ -198,11 +198,22 @@ def _fixture_pdf(genre: str) -> Path | None:
     return None
 
 
-def compare(genre: str) -> dict[str, Any]:
-    """Compare a genre's rendered spacing with the model's rules."""
+def _display_path(pdf: Path) -> str:
+    try:
+        return str(pdf.relative_to(ROOT))
+    except ValueError:
+        return str(pdf)
+
+
+def compare(genre: str, pdf: Path | None = None) -> dict[str, Any]:
+    """Compare a genre's rendered spacing with the model's rules.
+
+    `pdf` lets a caller supply the document to measure. Without it the genre's
+    built example is read, which a clean checkout does not have.
+    """
     import spacing
 
-    pdf = _fixture_pdf(genre)
+    pdf = pdf or _fixture_pdf(genre)
     if pdf is None:
         return {"genre": genre, "error": "no built example for this genre"}
 
@@ -245,7 +256,7 @@ def compare(genre: str) -> dict[str, Any]:
     agreeing = sum(1 for c in comparisons if c.status == "agrees")
     return {
         "genre": genre,
-        "pdf": str(pdf.relative_to(ROOT)),
+        "pdf": _display_path(pdf),
         "probe": probe.to_json(),
         "observed_surplus_pt": observed,
         "comparisons": [c.to_json() for c in comparisons],

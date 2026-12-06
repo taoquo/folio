@@ -19,9 +19,9 @@ content:
   "{{EMAIL}}": "zhiyuan.lin@example.com"
   "{{CITY}}": "Shanghai"
   "{{COUNTRY_OR_REGION}}": "Three days to half a day."
-  "{{NUMBER}}": "Three days to half a day."
-  "{{UNIT}}": "Three days to half a day."
-  "{{LABEL}}": "Three days to half a day."
+  "{{NUMBER}}": "3"
+  "{{UNIT}}": "days"
+  "{{LABEL}}": "decision cycle"
   "{{~50 words. Structure: current role + seniority + tenure. Team composition (size, seniority mix, cross-functional collaborators). Long-term direction. Three to five core areas of depth.}}": "Three days to half a day."
   "{{START_DATE}}": "2026-10-09"
   "{{KEY_MILESTONE}}": "Three days to half a day."
@@ -49,9 +49,9 @@ content:
   "{{FORKS_TOTAL}}": "Three days to half a day."
   "{{FOLLOWERS_TOTAL}}": "Three days to half a day."
   "{{URL}}": "Three days to half a day."
-  "{{PROJECT}}": "Metric dictionary: defining every business line's metrics from scratch."
+  "{{PROJECT}}": "metric-dict"
   "{{Stack + core positioning + platform.}}": "Three days to half a day."
-  "{{STARS}}": "Three days to half a day."
+  "{{STARS}}": "1.2k"
   "{{Description.}}": "Three days to half a day."
   "{{HIGHLIGHT}}": "Three days to half a day."
   "{{A single anecdote that sets your work apart: the moment it went viral, the notable person who shared it, the community that formed around it.}}": "Three days to half a day."
@@ -85,6 +85,7 @@ expected:
     pages_max: 9
     missing_glyphs: 0
     overflow: 0
+    unfilled: 0
   soft:
     case: showcase
 provenance:

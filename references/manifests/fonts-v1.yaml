@@ -111,34 +111,38 @@ fonts:
     license_source: https://github.com/adobe-fonts/source-serif
     referenced_as: '@font-face "Source Serif 4" (weight 200 900)'
 
-  # --- System-resolved: English fallbacks, kept for glyphs Source Serif lacks
-  # Source Serif 4 carries 919 codepoints. Decorations used by the templates
-  # (U+2550 box drawing, U+2605 black star, U+2460 circled digits) are outside
-  # that set, so the host resolves them. Charter and Georgia remain declared
-  # for hosts that prefer them and for characters Source Serif does not cover.
+  # --- System-resolved: the last resort after both bundled faces -----------
+  # Source Serif 4 carries 919 codepoints and has no black star or circled
+  # digits. The templates take those from the bundled LXGW WenKai, which every
+  # English template declares after Source Serif 4, so an English build
+  # resolves inside `assets/fonts/`. Charter and Georgia stay declared for a
+  # host that has neither file.
   body_en_fallback:
     family: Charter
-    role: English fallback for glyphs outside Source Serif 4
+    role: English last resort after the bundled faces
     source:
       kind: system
       path: /System/Library/Fonts/Supplemental/Charter.ttc
       sha256: null
       rationale: >-
-        Kept in the stack rather than removed: it covers decorative glyphs the
-        bundled serif does not, and macOS ships it. It is no longer the primary
-        entry, so English builds no longer depend on it.
+        Kept in the stack rather than removed: it is the serif a host without
+        the bundled files falls back to. No English document in this repository
+        resolves it.
     weight: 400
     style: normal
     license: Bitstream Charter (permissive); macOS system distribution
-    referenced_as: 'var(--serif) second entry'
+    referenced_as: 'var(--serif) third entry'
 
 fallback_chains:
-  # Ordered exactly as declared in the templates. A build that resolves past
-  # the declared entries has substituted a font the design did not choose.
+  # Ordered exactly as declared in the templates and the typography profile.
+  # A build that resolves past the declared entries has substituted a font the
+  # design did not choose. `styles.css` is the site stylesheet and keeps its own
+  # mixed-language stack.
   en_serif:
-    declared_in: styles.css, assets/templates/*-en.html
+    declared_in: assets/templates/*-en.html, references/profiles/typography/folio-v1.yaml
     order:
       - Source Serif 4
+      - LXGW WenKai
       - Charter
       - Georgia
       - Palatino
@@ -231,8 +235,8 @@ fallback_policy:
   # Fonts seen in built artifacts that no stack named at the time. All four
   # decorative-glyph fallbacks are now claimed deliberately by the chains and
   # substitute lists above, so the gate reports them as sanctioned. Kept as a
-  # record of what the host resolves for glyphs Source Serif 4 does not carry
-  # (U+2550, U+2605, U+2460-2461) and for the Songti tail in Chinese stacks.
+  # record of what a host resolved before the English templates declared the
+  # bundled LXGW WenKai, and of the Songti tail in Chinese stacks.
   known_unsanctioned:
     - family: Times-Roman
       seen_in: assets/demos/demo-agent-ops-longdoc-zh.pdf, demo-chendu-portfolio-zh.pdf
@@ -245,8 +249,9 @@ fallback_policy:
     - family: Hiragino-Mincho-ProN-Light
       seen_in: resume-en.pdf, letter-en.pdf (decorative glyphs)
       note: >-
-        Host serif covering U+2605 / U+2460 / U+2461, which Source Serif 4
-        omits. Accepted as an en fallback.
+        Host serif that covered U+2605 / U+2460 / U+2461 before the English
+        templates declared the bundled LXGW WenKai. A fresh English build no
+        longer reaches it; the older committed demo PDFs still embed it.
 
 ci:
   # Resolved: English body text now comes from the bundled Source Serif 4 via
@@ -256,7 +261,8 @@ ci:
   installs_font_packages: false
   english_font_reproducible: true
   note: >-
-    Host fonts may still be reached for decorative glyphs outside Source Serif
-    4 (U+2550, U+2605, U+2460-2461). Those substitutions are accepted by
-    name in `acceptable_substitutes`, and they do not carry body text, so they
-    cannot shift pagination on their own.
+    The decorative glyphs outside Source Serif 4 (U+2605, U+2460-2461) come
+    from the bundled LXGW WenKai, so a build resolves inside `assets/fonts/`
+    and no font package needs installing. The host names still listed in
+    `acceptable_substitutes.en` are what the older committed demo PDFs embed;
+    a fresh English build reaches none of them.

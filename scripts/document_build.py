@@ -81,9 +81,33 @@ class BuildOutcome:
             out["manifest_path"] = self.manifest_path
         if self.projected_values:
             out["projected_values"] = self.projected_values
+        if self.missing:
+            # The names, not only the count: a count tells a caller that the
+            # build failed and leaves the author to find out which slots.
+            out["missing"] = list(self.missing)
         if self.error:
             out["error"] = self.error
         return out
+
+
+# How many slot names an error message lists before it says how many more there
+# are. A fixture with sixty open slots is a fixture nobody intended to build;
+# the first eight are enough to see what kind of document it is.
+LISTED_SLOTS = 8
+
+
+def _unfilled_error(missing: list[str]) -> str:
+    """Why a document with an open slot is refused rather than rendered.
+
+    The page count, the fonts and the metadata of such a PDF would all be
+    correct, and a reader would still be reading `{{...}}`. So the build stops
+    before the renderer: the defect is in the content, and rendering it costs a
+    page nobody should receive.
+    """
+    names = list(dict.fromkeys(missing))
+    listed = ", ".join(f"{{{{{name}}}}}" for name in names[:LISTED_SLOTS])
+    rest = f" (+{len(names) - LISTED_SLOTS} more)" if len(names) > LISTED_SLOTS else ""
+    return f"{len(names)} unfilled placeholder(s): {listed}{rest}"
 
 
 def _content_of(fixture: dict[str, Any]) -> dict[str, str]:
@@ -154,15 +178,25 @@ def build_legacy(fixture: dict[str, Any], output: Path) -> BuildOutcome:
     This is the path the migration falls back to, so it is kept working and
     kept independent of the IR modules.
     """
-    from shadow import _legacy_html
+    from shadow import legacy_fill
 
     template_path = _template_for(fixture)
     template_text = template_path.read_text(encoding="utf-8")
-    html = _legacy_html(template_text, fixture.get("content") or {})
+    html, missing = legacy_fill(template_text, fixture.get("content") or {})
+    document_id = str(fixture.get("id", output.stem))
+
+    if missing:
+        # The fallback path is held to the same rule as the IR one. A migration
+        # that is only safe while the legacy path prints its own instructions
+        # is not a migration anyone can fall back to.
+        return BuildOutcome(
+            document_id=document_id, path=str(output), pipeline="legacy", primary="template",
+            missing=missing, error=_unfilled_error(missing),
+        )
 
     _render_html(html, template_path.parent, output)
     return BuildOutcome(
-        document_id=str(fixture.get("id", output.stem)),
+        document_id=document_id,
         path=str(output), pipeline="legacy", primary="template",
         pages=_page_count(output),
     )
@@ -200,6 +234,12 @@ def build_ir(fixture: dict[str, Any], output: Path) -> BuildOutcome:
         )
 
     filled = fill_template(template_text, document)
+    if filled.missing:
+        return BuildOutcome(
+            document_id=document.id, path=str(output), pipeline="ir", primary="ir",
+            filled=filled.filled, missing=list(dict.fromkeys(filled.missing)),
+            error=_unfilled_error(filled.missing),
+        )
     html = attach_ids(filled.html, document)
 
     # The resolved style and the layout policy are projected into the document
@@ -350,6 +390,12 @@ def build_from_ir(
 
     template_text = template_path.read_text(encoding="utf-8")
     filled = fill_template(template_text, document)
+    if filled.missing:
+        return BuildOutcome(
+            document_id=document.id, path=str(output), pipeline="ir", primary="ir",
+            filled=filled.filled, missing=list(dict.fromkeys(filled.missing)),
+            error=_unfilled_error(filled.missing),
+        )
     html = attach_ids(filled.html, document)
 
     projected = _project(document_genre, document_language, {"genre": document_genre})
@@ -391,7 +437,11 @@ def build(
         shadow_dir = keep or Path(tempfile.mkdtemp(prefix="folio-shadow-"))
         shadow_dir.mkdir(parents=True, exist_ok=True)
         shadow = build_ir(fixture, shadow_dir / output.name)
-        delivered.shadow_path = shadow.path
+        if Path(shadow.path).is_file():
+            # A shadow build that was refused wrote nothing, so there is no
+            # path to report. Whether a refused shadow should fail the
+            # delivered build is a separate question, and not this one's.
+            delivered.shadow_path = shadow.path
         delivered.pipeline = "ir-shadow"
         return delivered
 
@@ -419,8 +469,6 @@ def render_text(outcome: BuildOutcome) -> str:
     if outcome.pages is not None:
         lines.append(f"  pages       {outcome.pages}")
     lines.append(f"  filled      {outcome.filled} placeholder(s)")
-    if outcome.missing:
-        lines.append(f"  unfilled    {len(outcome.missing)} (a language mismatch, not a defect)")
     if outcome.shadow_path:
         lines.append(f"  shadow      {outcome.shadow_path}")
     if outcome.projected_values:
@@ -430,6 +478,8 @@ def render_text(outcome: BuildOutcome) -> str:
     if outcome.error:
         lines.append("")
         lines.append(f"  ERROR: {outcome.error}")
+        for name in outcome.missing:
+            lines.append(f"    unfilled  {{{{{name}}}}}")
     return "\n".join(lines)
 
 
@@ -520,7 +570,7 @@ def main(argv: list[str]) -> int:
         print(f"  pages match   {'yes' if payload['pages_match'] else 'NO'}")
         print(f"  artifacts kept at {work}")
 
-    return 0 if payload["pages_match"] and not ir.error else 1
+    return 0 if payload["pages_match"] and not ir.error and not legacy.error else 1
 
 
 if __name__ == "__main__":

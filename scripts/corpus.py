@@ -365,6 +365,17 @@ def _template_for(data: dict) -> Path:
     return TEMPLATES / f"{genre}{suffix}.html"
 
 
+def _slot_name(raw: str) -> str:
+    """A placeholder's name, with the whitespace the markup wrapped it in removed.
+
+    A template may break a long placeholder across lines. The engine reads the
+    name with its whitespace collapsed, so a fixture that keys on the collapsed
+    name fills it there and a fixture that keys on the raw text does not fill it
+    anywhere. The corpus reports the same slots the engine does.
+    """
+    return re.sub(r"\s+", " ", raw).strip()
+
+
 def fill_template(template_text: str, content: dict[str, str]) -> tuple[str, int, list[str]]:
     """Substitute fixture values into the template's placeholders.
 
@@ -373,29 +384,33 @@ def fill_template(template_text: str, content: dict[str, str]) -> tuple[str, int
     normalised here, because the quoted form is easier to read in a fixture and
     the bare form is what the template actually contains.
 
+    Structural labels the template promotes to placeholders take their default
+    wording, as they do in every build path: a corpus that rendered
+    `{{SECTION_CHANGELOG}}` where the engine prints the label would be measuring
+    a document the engine never produces.
+
     Placeholders the fixture does not supply are left untouched and reported,
     so a partially filled template is visible rather than silently rendered.
     """
+    from section_defaults import apply_section_defaults
+
     normalised: dict[str, str] = {}
     for key, value in content.items():
         name = key
         if name.startswith("{{") and name.endswith("}}"):
             name = name[2:-2]
-        normalised[name.strip()] = value
+        normalised[_slot_name(name)] = value
 
-    template_names = set(PLACEHOLDER.findall(template_text))
-    filled = 0
+    template_names = {_slot_name(name) for name in PLACEHOLDER.findall(template_text)}
 
     def replace(match: re.Match) -> str:
-        nonlocal filled
-        name = match.group(1)
+        name = _slot_name(match.group(1))
         if name in normalised:
-            filled += 1
             return normalised[name]
         return match.group(0)
 
-    rendered = PLACEHOLDER.sub(replace, template_text)
-    remaining = sorted(set(PLACEHOLDER.findall(rendered)))
+    rendered = apply_section_defaults(PLACEHOLDER.sub(replace, template_text))
+    remaining = sorted({_slot_name(name) for name in PLACEHOLDER.findall(rendered)})
     supplied = len({name for name in normalised if name in template_names})
     return rendered, supplied, remaining
 
@@ -422,9 +437,10 @@ def render_fixture(path: Path, workdir: Path) -> FixtureResult:
         result.error = f"template not found: {template.name}"
         return result
 
-    rendered, filled, remaining = fill_template(template.read_text(encoding="utf-8"), data["content"])
+    template_text = template.read_text(encoding="utf-8")
+    rendered, filled, remaining = fill_template(template_text, data["content"])
     result.placeholders_filled = filled
-    result.placeholders_total = len(set(PLACEHOLDER.findall(template.read_text(encoding="utf-8"))))
+    result.placeholders_total = len({_slot_name(name) for name in PLACEHOLDER.findall(template_text)})
     result.unfilled = remaining
 
     out_dir = workdir / result.fixture_id
@@ -458,6 +474,18 @@ def render_fixture(path: Path, workdir: Path) -> FixtureResult:
         result.problems.append(f"chose {result.pages} pages, expected at least {hard['pages_min']}")
     if "pages_max" in hard and result.pages > hard["pages_max"]:
         result.problems.append(f"chose {result.pages} pages, expected at most {hard['pages_max']}")
+    if "unfilled" in hard and len(result.unfilled) != hard["unfilled"]:
+        # A fixture states how complete it is meant to be. Most are partial by
+        # design -- they exercise a layout with some slots still open -- so the
+        # number is declared rather than assumed; a fixture that declares zero
+        # is a document a reader could receive.
+        found = len(result.unfilled)
+        listed = ", ".join(f"{{{{{name}}}}}" for name in result.unfilled[:5])
+        more = f" (+{found - 5} more)" if found > 5 else ""
+        detail = f": {listed}{more}" if listed else ""
+        result.problems.append(
+            f"{found} unfilled placeholder(s), expected exactly {hard['unfilled']}{detail}"
+        )
 
     return result
 

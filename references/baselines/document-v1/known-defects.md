@@ -14,8 +14,7 @@ Each entry states what is wrong, the evidence, and what "fixed" would mean.
 **Status**: RESOLVED — Source Serif 4 (variable, OFL-1.1) is now bundled at
 `assets/fonts/SourceSerif4Variable-Roman.ttf` and declared as the first entry of
 every English `--serif` stack via `@font-face`. Charter remains in the stack as
-an accepted fallback for decorative glyphs past Source Serif's 919-codepoint
-coverage, but no longer carries body text, so English pagination no longer
+a last resort, but no longer carries body text, so English pagination no longer
 depends on the host.
 
 **Severity when open**: high — it changed pagination, so it could break the
@@ -32,6 +31,19 @@ strict page contracts without any source change.
 **Verification after the fix**: all seven English targets embed `Source-Serif-4`
 subsets; page counts are unchanged at every target including the exact
 contracts (resume 2, one-pager 1).
+
+**Reopened and closed again (2026-12-06)**: the resolution above did not hold on
+a machine with other fonts installed. Source Serif 4 has no star and no circled
+number, so `resume-en` took `★` and `letter-en` took `① ②` from Hiragino Mincho
+ProN; `equity-report` named Source Serif 4 in its chart labels without declaring
+its `@font-face`, so they fell to Charter; and a host copy of LXGW WenKai won
+over the bundled file because `local()` came first in `src`. Now every English
+stack names the bundled LXGW WenKai after Source Serif 4, `equity-report`
+declares the face it names, and the bundled file comes first. A render of all
+fourteen templates embeds only families from `assets/fonts/`, and no page count
+changed. The approved baseline predates this: `document_baseline.py compare`
+reports `equity-report`, `letter-en` and `resume-en` as different until it is
+re-approved.
 
 ---
 
@@ -146,3 +158,28 @@ so the gate does not fail on it.
 
 **Tracked in**: `references/manifests/fonts-v1.yaml`
 (`fallback_chains.diagram_serif`, `acceptable_substitutes.diagram`).
+
+---
+
+## D7 · An embedded font name is not the same on every machine
+
+**Status**: RESOLVED — the document baseline compares font families, not the
+names a PDF happens to carry.
+
+**Severity when open**: medium — the nightly reported a font difference on every
+target, so a real font change could hide inside the noise.
+
+**What happens**: a PDF names a subset, not a face. WeasyPrint writes
+`GULCQG+LXGW-WenKai-Medium`, where the six letters digest the font description
+the text engine built on the machine that rendered it, and a variable font is
+named by the instance it was set at. Two machines that render the same page from
+the same file can therefore report different names.
+
+**Evidence**: the nightly run of 2026-10-14 reported `fonts` as changed on all
+fourteen targets while `pages` matched everywhere, and four English previews
+were pixel-identical to the approved baseline.
+
+**Fixed means**: `font_family()` in `document_baseline.py` reduces a name to its
+family and the comparison is on the sorted set of families. A host face that
+appears is still reported, by name. `determinism.py` compares renders made on
+one machine, where the names agree, and is unchanged.

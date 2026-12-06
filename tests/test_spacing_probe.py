@@ -10,12 +10,44 @@ These tests hold the arithmetic and the honesty of the report.
 
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import spacing_probe  # noqa: E402
+
+
+def _showcase_pdf(genre: str, work: Path) -> Path:
+    """The published example for a genre, built into a temporary directory.
+
+    A clean checkout has no `assets/examples/`. A test that reads one passes on
+    a machine that has built the examples and fails in CI, which is the one
+    place the test has to hold.
+    """
+    import corpus
+    import document_build
+
+    fixture_path = ROOT / "references" / "fixtures" / "document" / "showcase" / f"showcase-{genre}.yaml"
+    out = work / f"{genre}.pdf"
+    outcome = document_build.build(corpus.load_fixture(fixture_path), out)
+    if outcome.error or not out.is_file():
+        raise AssertionError(f"{genre}: could not build the example ({outcome.error})")
+    return out
+
+
+class _BuiltExample(TestCase):
+    """A test class that measures the one-pager example it builds itself."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._work = TemporaryDirectory()
+        cls.example = _showcase_pdf("one-pager", Path(cls._work.name))
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._work.cleanup()
 
 
 class SurplusTests(TestCase):
@@ -42,13 +74,9 @@ class SurplusTests(TestCase):
         self.assertAlmostEqual(28.4, probe.surplus_pt(gap), places=1)
 
 
-class MeasureTests(TestCase):
+class MeasureTests(_BuiltExample):
     def _example(self) -> Path:
-        for name in ("one-pager", "long-doc", "resume"):
-            candidate = ROOT / "assets" / "examples" / f"{name}.pdf"
-            if candidate.is_file():
-                return candidate
-        self.skipTest("no built example")
+        return self.example
 
     def test_a_measured_document_reports_a_leading(self) -> None:
         probe = spacing_probe.measure(self._example())
@@ -76,9 +104,9 @@ class MeasureTests(TestCase):
         json.dumps(probe.to_json())
 
 
-class CompareTests(TestCase):
+class CompareTests(_BuiltExample):
     def test_a_genre_compares_against_the_rules(self) -> None:
-        payload = spacing_probe.compare("one-pager")
+        payload = spacing_probe.compare("one-pager", pdf=self.example)
         self.assertIn("comparisons", payload)
         self.assertGreater(payload["rules_checked"], 0)
 
@@ -87,7 +115,7 @@ class CompareTests(TestCase):
         # always smaller than that distance. An earlier version compared against
         # a fixed number taken from one document, which held only while the
         # example was a template rendered with its short placeholder text.
-        payload = spacing_probe.compare("one-pager")
+        payload = spacing_probe.compare("one-pager", pdf=self.example)
         leading = (payload["probe"].get("baseline_pt") or 0)
         for value in payload.get("observed_surplus_pt") or []:
             with self.subTest(value=value):
@@ -97,7 +125,7 @@ class CompareTests(TestCase):
     def test_at_least_some_rules_match_a_real_document(self) -> None:
         # If nothing matched, either the model or the probe is wrong; either way
         # the report should not be trusted as evidence of agreement.
-        payload = spacing_probe.compare("one-pager")
+        payload = spacing_probe.compare("one-pager", pdf=self.example)
         self.assertGreater(payload["rules_agreeing"], 0)
 
     def test_a_genre_without_an_example_is_reported(self) -> None:
@@ -105,11 +133,11 @@ class CompareTests(TestCase):
         self.assertIn("error", payload)
 
     def test_the_report_says_it_does_not_gate(self) -> None:
-        payload = spacing_probe.compare("one-pager")
+        payload = spacing_probe.compare("one-pager", pdf=self.example)
         self.assertIn("does not gate", payload["note"])
 
     def test_every_comparison_states_a_status(self) -> None:
-        payload = spacing_probe.compare("one-pager")
+        payload = spacing_probe.compare("one-pager", pdf=self.example)
         for item in payload["comparisons"]:
             with self.subTest(pair=item["pair"]):
                 self.assertIn(item["status"], {"agrees", "not observed", "not measurable"})

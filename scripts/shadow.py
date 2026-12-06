@@ -221,13 +221,19 @@ def _template_for(fixture: dict) -> Path:
     return TEMPLATES / f"{genre}{'-en' if is_english else ''}.html"
 
 
-def _legacy_html(template_text: str, content: dict[str, str]) -> str:
-    """The template as it ships, with the fixture's values substituted.
+def legacy_fill(template_text: str, content: dict[str, str]) -> tuple[str, list[str]]:
+    """The template as it ships with the fixture's values substituted, and the
+    placeholders a reader would still see.
 
     Structural labels the template promotes to placeholders fall back to their
     default wording, exactly as the build does. Without this the comparison
     would show legacy printing `{{SECTION_CHANGELOG}}` while the IR prints the
     label, and the difference would belong to the harness rather than the paths.
+
+    The second value is read from the filled markup rather than from the
+    substitution, so it is the same thing the page would show: a slot nothing
+    filled, a structural label with no default, and a value that itself looks
+    like a slot all count.
     """
     from section_defaults import apply_section_defaults
 
@@ -253,7 +259,14 @@ def _legacy_html(template_text: str, content: dict[str, str]) -> str:
         return normalised.get(fallback, match.group(0))
 
     substituted = PLACEHOLDER.sub(substitute, template_text)
-    return apply_section_defaults(substituted)
+    html = apply_section_defaults(substituted)
+    residue = [re.sub(r"\s+", " ", name).strip() for name in PLACEHOLDER.findall(html)]
+    return html, list(dict.fromkeys(residue))
+
+
+def _legacy_html(template_text: str, content: dict[str, str]) -> str:
+    """The filled template, for the callers that only compare the two paths."""
+    return legacy_fill(template_text, content)[0]
 
 
 def _ir_html(template_text: str, content: dict[str, str], fixture: dict) -> tuple[str, Document]:

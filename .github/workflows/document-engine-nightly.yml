@@ -70,13 +70,18 @@ jobs:
             --format json --output dist/reports/shadow.json --keep dist/shadow
 
       - name: Confirm the approved visual baseline still holds
-        run: python scripts/document_baseline.py compare
+        run: python scripts/document_baseline.py compare --report dist/reports/baseline.json
 
       - name: Report pagination quality for every document type
         run: |
           python scripts/box_inspector.py audit \
             --format json --output dist/reports/pagination.json
           python scripts/box_inspector.py audit
+      # The quality vector measures the published examples. `assets/examples/`
+      # is ignored by git, so a clean checkout has none until this builds them,
+      # and the report below would queue zero documents and still pass.
+      - name: Build every target
+        run: python scripts/build.py
       - name: Report the quality vector for every document
         run: |
           python - <<'PY'

@@ -3,12 +3,13 @@ import contextlib
 import importlib.util
 import io
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest import TestCase, mock
+from unittest import TestCase, mock, skipUnless
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -373,7 +374,10 @@ class BuildScriptTests(TestCase):
         self.assertIn("章节 rail + 编号行", chinese)
         self.assertIn("查看输出", chinese)
 
-    def test_build_diagram_artifact_syncs_showcase_assets(self) -> None:
+    # The exporters are fakes, so what they write is not a PDF. The geometry
+    # gate has its own tests and is not what these two are about.
+    @mock.patch.object(build, "geometry_ok", return_value=True)
+    def test_build_diagram_artifact_syncs_showcase_assets(self, _gate) -> None:
         fake_spec = SimpleNamespace(title="Workflow Engine")
 
         with TemporaryDirectory() as tmp:
@@ -445,7 +449,8 @@ class BuildScriptTests(TestCase):
                 self.assertEqual((1241, 1754), image.size)
                 self.assertEqual((246, 240, 234), image.getpixel((0, 0)))
 
-    def test_build_diagram_artifact_supports_text_source(self) -> None:
+    @mock.patch.object(build, "geometry_ok", return_value=True)
+    def test_build_diagram_artifact_supports_text_source(self, _gate) -> None:
         fake_spec = SimpleNamespace(title="From Text")
         generated_svg = build.GENERATED_DIAGRAM_SVG / "from-text.svg"
         with mock.patch.dict(
@@ -570,7 +575,7 @@ class OrphanCheckTests(TestCase):
 
 class PlaceholderScanTests(TestCase):
     def test_default_scan_covers_published_artifacts_and_skips_sources(self) -> None:
-        artifacts = build.published_html_artifacts()
+        artifacts = build.published_artifacts()
         self.assertTrue(artifacts, "expected at least the homepage artifacts")
         names = {path.name for path in artifacts}
         self.assertIn("index.html", names)
@@ -595,6 +600,99 @@ class PlaceholderScanTests(TestCase):
                 code = build.check_placeholders([str(filled)])
         self.assertEqual(1, code)
         self.assertIn("{{TITLE}}", buffer.getvalue())
+
+    @staticmethod
+    def _pdf(path: Path, body: str) -> Path:
+        from weasyprint import HTML
+
+        HTML(string=f"<html><body>{body}</body></html>").write_pdf(str(path))
+        return path
+
+    @skipUnless(shutil.which("pdftotext"), "the scan reads a PDF with Poppler")
+    def test_scan_flags_a_slot_a_built_pdf_prints(self) -> None:
+        # Narrow enough that the slot wraps: the reader sees the slot, not the
+        # line break, so the scan must not need the braces on one line.
+        with TemporaryDirectory() as raw:
+            pdf = self._pdf(
+                Path(raw) / "doc.pdf",
+                '<p style="width:70pt;font:12pt serif">{{A SLOT NAME LONG ENOUGH TO WRAP}}</p>',
+            )
+            self.assertEqual(["{{A SLOT NAME LONG ENOUGH TO WRAP}}"], build.placeholder_hits(pdf))
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                code = build.check_placeholders([str(pdf)])
+        self.assertEqual(1, code)
+        self.assertIn("{{A SLOT NAME LONG ENOUGH TO WRAP}}", buffer.getvalue())
+
+    @skipUnless(shutil.which("pdftotext"), "the scan reads a PDF with Poppler")
+    def test_a_pdf_without_slots_is_clean(self) -> None:
+        with TemporaryDirectory() as raw:
+            pdf = self._pdf(Path(raw) / "doc.pdf", "<p>Three days to half a day.</p>")
+            self.assertEqual([], build.placeholder_hits(pdf))
+
+    def test_a_document_example_is_refused_when_a_slot_is_open(self) -> None:
+        source = ROOT / "references" / "fixtures" / "document" / "showcase" / "showcase-one-pager-en.yaml"
+        with TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            kept, dropped = [], 0
+            for line in source.read_text(encoding="utf-8").splitlines(keepends=True):
+                if dropped < 2 and line.startswith('  "{{'):
+                    dropped += 1
+                    continue
+                kept.append(line)
+            (tmp / source.name).write_text("".join(kept), encoding="utf-8")
+
+            published = build.EXAMPLES / "one-pager-en.pdf"
+            before = published.stat().st_mtime_ns if published.exists() else None
+            buffer = io.StringIO()
+            with mock.patch.object(build, "SHOWCASE_DIR", tmp), contextlib.redirect_stdout(buffer):
+                code = build.build_document_example("one-pager-en", 1, 1)
+            after = published.stat().st_mtime_ns if published.exists() else None
+
+        self.assertFalse(code)
+        self.assertIn("unfilled", buffer.getvalue())
+        self.assertEqual(before, after, "a refused example must not replace the published PDF")
+
+
+class GeometryGateTests(TestCase):
+    """Every PDF target passes the geometry gate after its page count."""
+
+    @staticmethod
+    def _pdf(path: Path, body: str) -> Path:
+        from weasyprint import HTML
+
+        HTML(string=f"<html><body>{body}</body></html>").write_pdf(str(path))
+        return path
+
+    @skipUnless(shutil.which("pdftotext"), "word geometry is read with Poppler")
+    def test_a_clean_pdf_passes(self) -> None:
+        with TemporaryDirectory() as raw:
+            pdf = self._pdf(Path(raw) / "clean.pdf", "<p>Three days to half a day.</p>")
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                self.assertTrue(build.geometry_ok("clean", pdf))
+        self.assertEqual("", buffer.getvalue())
+
+    @skipUnless(shutil.which("pdftotext"), "word geometry is read with Poppler")
+    def test_a_word_past_the_page_edge_fails_the_gate(self) -> None:
+        body = (
+            '<div style="position:absolute; left:480pt; top:100pt;'
+            ' white-space:nowrap; font:20pt serif">OVERFLOWING</div>'
+        )
+        with TemporaryDirectory() as raw:
+            pdf = self._pdf(Path(raw) / "over.pdf", body)
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                self.assertFalse(build.geometry_ok("over", pdf))
+        self.assertIn("page-overflow", buffer.getvalue())
+        self.assertIn("OVERF", buffer.getvalue())
+
+    def test_a_pdf_that_cannot_be_read_fails_the_gate(self) -> None:
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            self.assertFalse(build.geometry_ok("gone", Path("/nonexistent/folio.pdf")))
+        self.assertIn("could not be measured", buffer.getvalue())
+
 
 class IndexParityTests(TestCase):
     MINI = (

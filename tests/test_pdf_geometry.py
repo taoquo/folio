@@ -1,0 +1,162 @@
+"""The geometry gate measures the page, not the template that produced it.
+
+A template can be right and a document can still print a word off the paper,
+because what overflows is the content. These tests build the defects directly
+on a page rather than through a template, so the measurement is pinned to the
+thing it claims to read.
+"""
+
+import json
+import shutil
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase, skipUnless
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import artifact_inspector as ai  # noqa: E402
+import pdf_geometry as pg  # noqa: E402
+
+NEEDS_POPPLER = skipUnless(shutil.which("pdftotext"), "word geometry is read with Poppler")
+
+
+def _word(text: str, x_min: float, y_min: float, x_max: float, y_max: float) -> ai.Word:
+    return ai.Word(text, x_min, y_min, x_max, y_max)
+
+
+def _pdf(path: Path, body: str) -> Path:
+    from weasyprint import HTML
+
+    HTML(string=f"<html><body>{body}</body></html>").write_pdf(str(path))
+    return path
+
+
+class CollisionTests(TestCase):
+    def test_a_word_under_another_word_is_a_collision(self) -> None:
+        words = [
+            _word("dictionary:", 345.7, 93.0, 401.6, 107.4),
+            _word("scratch.", 348.4, 93.0, 388.5, 107.4),
+        ]
+        found = pg._collisions(words)
+        self.assertEqual(1, len(found))
+        under, over, share = found[0]
+        self.assertEqual("dictionary:", under.text)
+        self.assertEqual("scratch.", over.text)
+        self.assertGreaterEqual(share, 0.99)
+
+    def test_the_pair_is_found_whatever_order_the_words_arrive_in(self) -> None:
+        first = _word("dictionary:", 345.7, 93.0, 401.6, 107.4)
+        second = _word("scratch.", 348.4, 93.0, 388.5, 107.4)
+        self.assertEqual(1, len(pg._collisions([first, second])))
+        self.assertEqual(1, len(pg._collisions([second, first])))
+        self.assertEqual(1, len(pg._collisions([second, _word("far", 10, 400, 40, 414), first])))
+
+    def test_words_side_by_side_do_not_collide(self) -> None:
+        # Kerning and side bearings make neighbours touch by a fraction of a point.
+        words = [
+            _word("Three", 51.0, 100.0, 81.0, 114.0),
+            _word("days", 80.7, 100.0, 105.0, 114.0),
+        ]
+        self.assertEqual([], pg._collisions(words))
+
+    def test_two_lines_with_tight_leading_do_not_collide(self) -> None:
+        # A descender box reaching into the next line's ascender box by a point
+        # is a tight line height, not text on text.
+        words = [
+            _word("above", 51.0, 100.0, 90.0, 114.0),
+            _word("below", 51.0, 113.0, 90.0, 127.0),
+        ]
+        self.assertEqual([], pg._collisions(words))
+
+    def test_the_threshold_separates_a_brushed_word_from_a_covered_one(self) -> None:
+        # The smaller word is 10 x 10 pt. Overlapped by 3 x 10 pt it shares 30%,
+        # which is under the threshold; by 5 x 10 pt it shares 50%, which is over.
+        small = _word("small", 100.0, 100.0, 110.0, 110.0)
+        brushed = _word("large", 107.0, 100.0, 130.0, 110.0)
+        self.assertEqual([], pg._collisions([brushed, small]))
+
+        covered = _word("large", 105.0, 100.0, 130.0, 110.0)
+        found = pg._collisions([covered, small])
+        self.assertEqual(1, len(found))
+        self.assertEqual("small", found[0][0].text)
+        self.assertAlmostEqual(0.5, found[0][2], places=6)
+
+
+@NEEDS_POPPLER
+class MeasureTests(TestCase):
+    def test_a_clean_page_has_no_defect(self) -> None:
+        with TemporaryDirectory() as raw:
+            pdf = _pdf(Path(raw) / "clean.pdf", "<p>Three days to half a day.</p>")
+            report = pg.measure(pdf)
+        self.assertTrue(report.ok, report.defects)
+        self.assertEqual(1, report.pages)
+        self.assertGreater(report.words, 0)
+        self.assertIsNotNone(report.ink[0])
+
+    def test_a_word_past_the_page_edge_is_reported(self) -> None:
+        # A4 is 595.28 pt wide and WeasyPrint's default page margin is 75px, so the
+        # content area starts at 56.25pt: the word starts at 536pt and may not wrap.
+        body = (
+            '<div style="position:absolute; left:480pt; top:100pt;'
+            ' white-space:nowrap; font:20pt serif">OVERFLOWING</div>'
+        )
+        with TemporaryDirectory() as raw:
+            pdf = _pdf(Path(raw) / "over.pdf", body)
+            report = pg.measure(pdf)
+        self.assertFalse(report.ok)
+        self.assertEqual(1, len(report.defects))
+        defect = report.defects[0]
+        self.assertEqual("page-overflow", defect.kind)
+        self.assertEqual(1, defect.page)
+        # Poppler splits a word at the page edge, so the reported word is the
+        # part of it that reaches the edge.
+        self.assertTrue(defect.text.startswith("OVERF"), defect.text)
+        self.assertIn("past the page edge", defect.detail)
+
+    def test_text_under_text_is_reported(self) -> None:
+        body = (
+            '<span style="position:absolute; left:100pt; top:100pt; font:12pt serif">dictionary:</span>'
+            '<span style="position:absolute; left:106pt; top:100pt; font:12pt serif">scratch.</span>'
+        )
+        with TemporaryDirectory() as raw:
+            pdf = _pdf(Path(raw) / "under.pdf", body)
+            report = pg.measure(pdf)
+        self.assertFalse(report.ok)
+        self.assertTrue(any(d.kind == "collision" for d in report.defects), report.defects)
+
+    def test_a_page_without_text_is_measured_and_clean(self) -> None:
+        with TemporaryDirectory() as raw:
+            pdf = _pdf(Path(raw) / "blank.pdf", "<div style='height:200pt'></div>")
+            report = pg.measure(pdf)
+        self.assertTrue(report.ok)
+        self.assertEqual([None], report.ink)
+
+    def test_a_pdf_that_cannot_be_read_does_not_pass(self) -> None:
+        report = pg.measure(Path("/nonexistent/folio.pdf"))
+        self.assertFalse(report.ok)
+        self.assertIsNotNone(report.error)
+        self.assertIn("error", report.to_json())
+
+    def test_the_report_serialises_and_renders(self) -> None:
+        with TemporaryDirectory() as raw:
+            pdf = _pdf(Path(raw) / "clean.pdf", "<p>Three days to half a day.</p>")
+            report = pg.measure(pdf)
+        json.dumps(report.to_json())
+        self.assertIn("OK:", pg.render_text(report))
+
+
+@NEEDS_POPPLER
+class PublishedExampleTests(TestCase):
+    def test_every_built_example_passes_the_gate(self) -> None:
+        # Nothing is asserted on a clean checkout, where no example is built.
+        # Where examples exist, the gate is the one that every one of them
+        # passes -- that is what makes the content fixes a fix and not a patch.
+        examples = sorted((ROOT / "assets" / "examples").glob("*.pdf"))
+        if not examples:
+            self.skipTest("no built examples in assets/examples")
+        for pdf in examples:
+            with self.subTest(example=pdf.name):
+                report = pg.measure(pdf)
+                self.assertTrue(report.ok, [d.to_json() for d in report.defects])

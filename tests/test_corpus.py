@@ -51,6 +51,80 @@ class PlaceholderFillTests(TestCase):
         self.assertIn("B", remaining)
 
 
+    def test_a_key_matches_a_placeholder_the_template_broke_across_lines(self) -> None:
+        # The engine collapses the whitespace inside a placeholder, so the corpus
+        # has to read the same name or it reports a slot the build fills.
+        rendered, filled, remaining = corpus.fill_template(
+            "<p>{{ONE\n   LINE}}</p>", {"ONE LINE": "x"}
+        )
+        self.assertEqual("<p>x</p>", rendered)
+        self.assertEqual(1, filled)
+        self.assertEqual([], remaining)
+
+    def test_structural_labels_take_their_default_wording(self) -> None:
+        # Every build path applies these; a corpus that did not would measure a
+        # document the engine never produces.
+        rendered, _, remaining = corpus.fill_template(
+            '<html lang="en"><p>{{SECTION_CHANGELOG}}</p></html>', {}
+        )
+        self.assertNotIn("{{", rendered)
+        self.assertEqual([], remaining)
+
+
+class DeclaredCompletenessTests(TestCase):
+    """A fixture states how complete it is, and the corpus holds it to that.
+
+    Most fixtures are partial by design: they exercise a layout with some slots
+    still open. The published examples are not, so they declare zero.
+    """
+
+    REL = "showcase/showcase-one-pager-en.yaml"
+
+    def _with_open_slots(self, tmp: Path, declared: int) -> Path:
+        source = ROOT / "references" / "fixtures" / "document" / self.REL
+        kept, dropped = [], 0
+        for line in source.read_text(encoding="utf-8").splitlines(keepends=True):
+            if dropped < 2 and line.startswith('  "{{'):
+                dropped += 1
+                continue
+            kept.append(line)
+        text = "".join(kept).replace("    unfilled: 0\n", f"    unfilled: {declared}\n", 1)
+        path = tmp / source.name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_an_open_slot_fails_a_fixture_that_declares_none(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as raw:
+            result = corpus.render_fixture(self._with_open_slots(Path(raw), 0), Path(raw) / "out")
+        self.assertFalse(result.ok)
+        self.assertEqual(2, len(result.unfilled))
+        self.assertTrue(any("unfilled" in p for p in result.problems), result.problems)
+
+    def test_the_declared_count_is_exact(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as raw:
+            result = corpus.render_fixture(self._with_open_slots(Path(raw), 2), Path(raw) / "out")
+        self.assertTrue(result.ok, result.problems)
+
+        with tempfile.TemporaryDirectory() as raw:
+            result = corpus.render_fixture(self._with_open_slots(Path(raw), 1), Path(raw) / "out")
+        self.assertFalse(result.ok)
+        self.assertTrue(any("expected exactly 1" in p for p in result.problems), result.problems)
+
+    def test_every_showcase_fixture_is_complete_and_says_so(self) -> None:
+        showcase = ROOT / "references" / "fixtures" / "document" / "showcase"
+        for path in sorted(showcase.glob("*.yaml")):
+            with self.subTest(fixture=path.stem):
+                data = corpus.load_fixture(path)
+                template = corpus._template_for(data).read_text(encoding="utf-8")
+                _, _, remaining = corpus.fill_template(template, data["content"])
+                self.assertEqual([], remaining)
+                self.assertEqual(0, data["expected"]["hard"]["unfilled"])
+
+
 class YamlSubsetTests(TestCase):
     def test_quoted_key_loses_its_quotes(self) -> None:
         data = corpus._parse_yaml('content:\n  "{{TITLE}}": "hello"\n')

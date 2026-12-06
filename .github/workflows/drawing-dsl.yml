@@ -63,15 +63,21 @@ jobs:
           python scripts/folio.py import-chart-data references/fixtures/tabular/bar-import.json --output "${RUNNER_TEMP}/bar-imported.json"
           python scripts/folio.py validate-drawing "${RUNNER_TEMP}/bar-imported.json" --format json > "${RUNNER_TEMP}/bar-imported-validation.json"
           python scripts/folio.py batch-render-drawings references/fixtures/minimal --output-dir "${RUNNER_TEMP}/minimal-batch" --report-format json --report-output "${RUNNER_TEMP}/minimal-batch-report.json"
+          # --verify reports what is there. The host outputs are build products
+          # that git ignores, so a clean checkout has none until this builds them.
+          python scripts/build.py host-a4-long-doc
           python scripts/build.py --verify host-a4-long-doc
+          python scripts/build.py host-letter-document
           python scripts/build.py --verify host-letter-document
+          python scripts/build.py host-a4-chinese
           python scripts/build.py --verify host-a4-chinese
+          python scripts/build.py host-slide-16x9
           python scripts/build.py --verify host-slide-16x9
       - name: Check templates and tokens
         run: python scripts/build.py --check
       - name: Check token drift across templates
         run: python scripts/build.py --sync
-      - name: Check published HTML for unfilled placeholders
+      - name: Check published artifacts for unfilled placeholders
         run: python scripts/build.py --check-placeholders
       - name: Check slide deck rhythm
         run: python scripts/build.py --check-rhythm
@@ -122,7 +128,11 @@ jobs:
       - name: Check every coverage class has a fixture
         run: python scripts/corpus_matrix.py gaps
       - name: Compare rendered spacing with the model
-        run: python scripts/spacing_probe.py compare --genre one-pager
+        run: |
+          # The comparison measures the built example. Without it the step
+          # reports "no built example for this genre" and still passes.
+          python scripts/build.py one-pager
+          python scripts/spacing_probe.py compare --genre one-pager
       - name: Record the build conditions
         run: python scripts/build_manifest.py show
       - name: Check verification leaves the workspace alone
@@ -242,6 +252,12 @@ jobs:
         run: git config user.name "Folio CI"
       - name: Run full tests
         run: python -m unittest discover -s tests
+      # The accessibility measurement, the quality report, the orphan check and
+      # the placeholder check below read the published examples. `assets/examples/`
+      # is ignored by git, so on a clean checkout the measurement fails for want
+      # of a PDF and the other three pass having read nothing.
+      - name: Build every target
+        run: python scripts/build.py
       - name: Render all V4 minimal fixtures
         run: >-
           python scripts/folio.py batch-render-drawings references/fixtures/minimal

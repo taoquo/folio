@@ -11,7 +11,7 @@ Usage:
     python3 scripts/build.py --doctor             # check local PDF/PPTX/diagram dependencies
     python3 scripts/build.py --verify             # build all + page count + font checks
     python3 scripts/build.py --verify resume-en   # single target full verification
-    python3 scripts/build.py --check-placeholders           # scan every published HTML artifact
+    python3 scripts/build.py --check-placeholders           # scan every published artifact (HTML, built PDFs)
     python3 scripts/build.py --check-placeholders path/to/doc.html
     python3 scripts/build.py --check-orphans      # scan example PDFs for orphan text
     python3 scripts/build.py --check-orphans path/to/doc.pdf
@@ -340,6 +340,32 @@ def page_count_issue(name: str, count: int, min_pages: int, max_pages: int) -> s
 
 
 
+def geometry_ok(name: str, pdf: Path) -> bool:
+    """Whether a built PDF keeps its text on the page and off other text.
+
+    The last check every PDF target passes, after the page count: a document
+    can have the right number of pages and still print a word past the edge of
+    the paper, or underneath another word. The measurement reads the artifact,
+    so a template that is right and content too long for it are told apart by
+    the only thing that knows which happened.
+    """
+    import pdf_geometry
+
+    report = pdf_geometry.measure(pdf)
+    if report.error:
+        print(f"ERROR: {name}: the PDF could not be measured ({report.error})")
+        return False
+    if report.defects:
+        print(f"ERROR: {name}: {len(report.defects)} geometry defect(s) in the PDF")
+        for defect in report.defects[:pdf_geometry.LISTED_DEFECTS]:
+            print(f"  p{defect.page} {defect.kind}: {defect.text[:32]!r} {defect.detail}")
+        rest = len(report.defects) - pdf_geometry.LISTED_DEFECTS
+        if rest > 0:
+            print(f"  ... and {rest} more")
+        return False
+    return True
+
+
 SHOWCASE_DIR = ROOT / "references" / "fixtures" / "document" / "showcase"
 
 
@@ -378,6 +404,18 @@ def build_document_example(name: str, min_pages: int, max_pages: int) -> bool:
     issue = page_count_issue(name, n, min_pages, max_pages)
     if issue:
         print(f"ERROR: {name}: {issue}")
+        return False
+
+    if not geometry_ok(name, out):
+        return False
+
+    try:
+        residue = placeholder_hits(out)
+    except RuntimeError as exc:
+        print(f"ERROR: {name}: cannot read the built PDF ({exc})")
+        return False
+    if residue:
+        print(f"ERROR: {name}: the PDF prints unfilled placeholder(s): {', '.join(residue)}")
         return False
     print(f"OK: {name}: {n} pages (from the IR, {outcome.filled} slot(s) filled)")
     return True
@@ -424,6 +462,9 @@ def build_html(name: str, source: str, min_pages: int, max_pages: int,
     issue = page_count_issue(name, n, min_pages, max_pages)
     if issue:
         print(f"ERROR: {name}: {issue}")
+        return False
+
+    if not geometry_ok(name, out):
         return False
     print(f"OK: {name}: {n} pages")
     return True
@@ -500,6 +541,8 @@ def build_host_integration(name: str) -> bool:
             actual = (float(page.mediabox.width), float(page.mediabox.height))
             if any(abs(left - right) > 1 for left, right in zip(actual, expected)):
                 raise ValueError(f"page size {actual} does not match {expected}")
+        if not geometry_ok(name, target):
+            return False
         set_pdf_metadata(target, infer_author())
         print(f"OK: {name}: {len(reader.pages)} pages")
         return True
@@ -543,6 +586,8 @@ def build_diagram_artifact(name: str, *, refresh_showcase: bool = True) -> bool:
         export_pdf, export_png = _load_diagram_exporters()
         export_png(svg_path, png_path)
         export_pdf(svg_path, pdf_path, spec.title)
+        if not geometry_ok(name, pdf_path):
+            return False
         if refresh_showcase:
             _sync_diagram_showcase(config, png_path, pdf_path)
     except Exception as exc:
@@ -1467,11 +1512,13 @@ def verify_all(target: str | None = None) -> int:
     return 0 if failures == 0 else 1
 
 
-def published_html_artifacts() -> list[Path]:
-    """Every HTML file that ships filled, so any `{{...}}` left inside is a real defect.
+def published_artifacts() -> list[Path]:
+    """Every artifact that ships filled, so any `{{...}}` left inside is a real defect.
 
     `assets/templates/` and `assets/diagrams/` are deliberately excluded: those are the
-    authoring sources whose placeholders are the product.
+    authoring sources whose placeholders are the product. The built document examples are
+    included when they exist, because a PDF that prints a slot is the defect this scan
+    exists for; a clean checkout has none of them and scans the HTML alone.
     """
     candidates = [
         ROOT / "index.html",
@@ -1480,15 +1527,64 @@ def published_html_artifacts() -> list[Path]:
         *sorted(DEMOS.glob("*.html")),
         *sorted((ROOT / "references" / "fixtures" / "hosting").glob("*.html")),
         *sorted((EXAMPLES / "drawing-hosts").glob("*.html")),
+        *(EXAMPLES / f"{name}.pdf" for name in HTML_TARGETS),
     ]
     return [path for path in candidates if path.is_file()]
 
 
+def _pdf_text(pdf: Path) -> str:
+    """The text a PDF shows, read with Poppler.
+
+    The output is decoded here rather than by the subprocess: a document may
+    carry glyphs Poppler cannot map back to UTF-8, and a scan that crashed on
+    one of them would be a scan that never ran on that document.
+    """
+    env = dict(os.environ)
+    env.setdefault("XDG_CACHE_HOME", tempfile.gettempdir())
+    try:
+        result = subprocess.run(
+            ["pdftotext", "-layout", str(pdf), "-"],
+            capture_output=True, check=False, timeout=60, env=env,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"pdftotext unavailable: {exc}") from exc
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise RuntimeError(detail[-1] if detail else "pdftotext failed")
+    return result.stdout.decode("utf-8", "replace")
+
+
+def placeholder_hits(path: Path) -> list[str]:
+    """The slots and the author notes an artifact still shows.
+
+    HTML is read as source with its comments removed: a comment is not rendered,
+    so a placeholder inside one never reaches a page, and usage notes mention
+    `{{VAR}}` by name. A PDF is read as the text a reader sees, which is the
+    only thing that matters for it. A slot that a line break split between its
+    braces is rejoined first, because the reader sees the slot, not the break.
+    """
+    if path.suffix.lower() == ".pdf":
+        text = _pdf_text(path)
+        text = re.sub(r"\{\s*\{", "{{", text)
+        text = re.sub(r"\}\s*\}", "}}", text)
+        scannable = text
+        hits = [re.sub(r"\s+", " ", hit) for hit in PLACEHOLDER.findall(scannable)]
+    else:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        scannable = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+        hits = list(PLACEHOLDER.findall(scannable))
+    notes = [
+        note for note in BRACKET_NOTE.findall(scannable)
+        if any(word in note.lower() for word in NOTE_WORDS)
+    ]
+    return list(dict.fromkeys(hits + notes))
+
+
 def check_placeholders(paths: list[str]) -> int:
     if not paths:
-        paths = [str(path.relative_to(ROOT)) for path in published_html_artifacts()]
+        paths = [str(path.relative_to(ROOT)) for path in published_artifacts()]
         if not paths:
-            print("ERROR: no published HTML artifacts found to scan")
+            print("ERROR: no published artifacts found to scan")
             return 2
 
     failures = 0
@@ -1500,20 +1596,15 @@ def check_placeholders(paths: list[str]) -> int:
             print(f"ERROR: {raw}: file not found")
             failures += 1
             continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        # A comment is not rendered, so a placeholder inside one never reaches a
-        # page. Usage notes mention `{{VAR}}` by name, and reading that as an
-        # unfilled slot reported a complete file as incomplete.
-        scannable = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
-        hits = list(dict.fromkeys(PLACEHOLDER.findall(scannable)))
-        notes = [
-            note for note in BRACKET_NOTE.findall(scannable)
-            if any(word in note.lower() for word in NOTE_WORDS)
-        ]
+        try:
+            hits = placeholder_hits(path)
+        except RuntimeError as exc:
+            print(f"ERROR: {raw}: cannot read the artifact ({exc})")
+            failures += 1
+            continue
         rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
-        if hits or notes:
-            detail = ", ".join(hits + notes)
-            print(f"ERROR: {rel}: unfilled placeholder(s): {detail}")
+        if hits:
+            print(f"ERROR: {rel}: unfilled placeholder(s): {', '.join(hits)}")
             failures += 1
         else:
             print(f"OK: {rel}: no placeholders")

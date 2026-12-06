@@ -104,6 +104,21 @@ class BaselineDifferenceTests(TestCase):
         report = self._diff(_record(fonts=["RATJMB+Georgia"]))
         self.assertIn("fonts", report["differences"][0]["changed"])
 
+    def test_a_different_subset_of_the_same_family_is_not_a_change(self) -> None:
+        # The prefix digests the font description the text engine built, so it
+        # differs between machines that rendered the same page from the same
+        # file. Comparing it reported a font difference on every target.
+        after = _record(fonts=["ABCDEF+Source-Serif-4,", "QWERTY+Source-Serif-4-Medium"])
+        before = _record(fonts=["ZYXWVU+Source-Serif-4", "KLMNOP+Source-Serif-4 Medium"])
+        report = self._diff(after, before)
+        self.assertEqual("match", report["status"])
+
+    def test_a_family_that_appeared_is_reported_by_name(self) -> None:
+        report = self._diff(_record(fonts=["RATJMB+Charter", "GULCQG+LXGW-WenKai-Medium"]))
+        entry = report["differences"][0]
+        self.assertEqual(["Charter"], entry["fonts_before"])
+        self.assertEqual(["Charter", "LXGW WenKai"], entry["fonts_after"])
+
     def test_raster_change_is_detected(self) -> None:
         report = self._diff(_record(preview_sha256="q" * 64))
         self.assertIn("preview_sha256", report["differences"][0]["changed"])
@@ -122,6 +137,24 @@ class BaselineDifferenceTests(TestCase):
         report = self._diff(_record(error="RuntimeError: boom", pages=None))
         self.assertEqual("different", report["status"])
         self.assertIn("render-error", report["differences"][0]["changed"])
+
+
+class FontFamilyTests(TestCase):
+    def test_a_subset_prefix_is_not_part_of_the_family(self) -> None:
+        self.assertEqual("LXGW WenKai", db.font_family("GULCQG+LXGW-WenKai-Medium"))
+
+    def test_a_variable_instance_is_reduced_to_its_family(self) -> None:
+        self.assertEqual("Source Serif 4", db.font_family("APXJPG+Source-Serif-4,"))
+        self.assertEqual("Source Serif 4", db.font_family("/BNGNVZ+Source-Serif-4 @wght=400"))
+
+    def test_a_host_face_keeps_its_own_name(self) -> None:
+        self.assertEqual("Hiragino Mincho ProN", db.font_family("IPQIAU+Hiragino-Mincho-ProN-Light"))
+        self.assertNotEqual(db.font_family("RATJMB+Charter"), db.font_family("RATJMB+Georgia"))
+
+    def test_the_families_are_a_sorted_set(self) -> None:
+        names = ["MHZCTQ+LXGW-WenKai", "GULCQG+LXGW-WenKai-Medium", "ZBEAAE+JetBrains-Mono"]
+        self.assertEqual(["JetBrains Mono", "LXGW WenKai"], db.font_families(names))
+        self.assertEqual([], db.font_families(None))
 
 
 class BaselineWriteTests(TestCase):

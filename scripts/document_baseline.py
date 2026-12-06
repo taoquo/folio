@@ -23,6 +23,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,34 @@ BASELINE_FILE = BASELINE_DIR / "baseline.json"
 TEMPLATES = ROOT / "assets" / "templates"
 SCHEMA_VERSION = "1.0"
 DEFAULT_DPI = 160
+
+_STYLE_SUFFIX = re.compile(
+    r"\s+(Regular|Medium|Bold|Italic|Oblique|Light|SemiBold|ExtraBold|Black|Thin|Heavy)$",
+    re.IGNORECASE,
+)
+
+
+def font_family(name: str) -> str:
+    """The family an embedded font name belongs to.
+
+    A PDF names a subset, not a face: `GULCQG+LXGW-WenKai-Medium` is one weight
+    at one size, and the six-letter prefix is a digest of the font description
+    the text engine built on the machine that rendered it. Two machines that
+    render the same page from the same file can therefore report different
+    names, and the last run that reached this comparison reported a font
+    difference on every target for that reason alone. The family is the part
+    that names a decision: which font the document was set in.
+    """
+    name = str(name).lstrip("/")
+    if "+" in name:
+        name = name.split("+", 1)[1]
+    name = re.split(r"[,@#]", name, maxsplit=1)[0]
+    name = name.replace("-", " ").strip()
+    return _STYLE_SUFFIX.sub("", name)
+
+
+def font_families(names: Any) -> list[str]:
+    return sorted({font_family(name) for name in names or []})
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -302,15 +331,22 @@ def compare_baseline(current: dict[str, Any], baseline: dict[str, Any]) -> dict[
                 differences.append(entry)
             continue
 
-        # Compared on content the reader sees: page count, fonts, rasterised
-        # page, extracted text. PDF bytes are deliberately excluded -- zlib
-        # compression is not stable across processes, so a byte diff reports
-        # noise as regression. `pdf_sha256` is still recorded for forensics.
+        # Compared on content the reader sees: page count, font families,
+        # rasterised page, extracted text. PDF bytes are deliberately excluded
+        # -- zlib compression is not stable across processes, so a byte diff
+        # reports noise as regression. `pdf_sha256` is still recorded for
+        # forensics.
         for key in ("pages", "fonts", "preview_sha256", "text_sha256"):
-            if now.get(key) != before.get(key):
+            if key == "fonts":
+                now_value: Any = font_families(now.get(key))
+                before_value: Any = font_families(before.get(key))
+            else:
+                now_value = now.get(key)
+                before_value = before.get(key)
+            if now_value != before_value:
                 entry["changed"].append(key)
-                entry[f"{key}_before"] = before.get(key)
-                entry[f"{key}_after"] = now.get(key)
+                entry[f"{key}_before"] = before_value
+                entry[f"{key}_after"] = now_value
         if entry["changed"]:
             differences.append(entry)
 
@@ -334,7 +370,7 @@ def render_text(report: dict[str, Any]) -> str:
         lines.append(f"  issue: {issue}")
     for entry in report.get("differences", []):
         lines.append(f"  {entry['target']}: {', '.join(entry['changed'])}")
-        for key in ("pages_before", "pages_after", "pdf_sha256_before", "pdf_sha256_after"):
+        for key in ("pages_before", "pages_after", "fonts_before", "fonts_after", "pdf_sha256_before", "pdf_sha256_after"):
             if key in entry:
                 value = entry[key]
                 if isinstance(value, str) and len(value) > 16:

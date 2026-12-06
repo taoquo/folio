@@ -41,6 +41,7 @@ expected:
     pages_max: 9
     missing_glyphs: 0
     overflow: 0
+    unfilled: 0
   soft:
     case: showcase
 provenance:

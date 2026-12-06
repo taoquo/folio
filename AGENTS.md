@@ -87,6 +87,7 @@ python3 scripts/build.py --check-placeholders     # scan every published HTML ar
 python3 scripts/build.py --check-placeholders path/to/filled.html
 python3 scripts/build.py --check-orphans [path/to/doc.pdf]  # scan for orphan trailing lines in built PDFs
 python3 scripts/build.py --check-rhythm  # warn on monotonous slide sequences, as CI does
+python3 scripts/pdf_geometry.py assets/examples/*.pdf  # built PDFs: no text past the page edge, no text on text
 ```
 
 Document engine checks. These gate the IR path and the measured quality of every document:
@@ -288,6 +289,8 @@ Do not replace a template's spacing with the model's rules. A differential exper
 
 `python3 scripts/build.py` builds each document example from a fixture in `references/fixtures/document/showcase/` through the IR, so the example a reader sees is what the engine produces. The showcase fixtures were written for the examples; a generated fixture from the general corpus reads like test data.
 
+A fixture declares how many placeholders its document may still show, in `expected.hard.unfilled`. The showcase fixtures declare 0: a slot with no value fails the build and names itself, rather than reaching the page. A fixture that is partial by design omits the number.
+
 A diagram target keeps its own path: a diagram is not a document, and it is rendered from its template with an output profile applied.
 
 PPTX comes from the slide templates' own generators, `assets/templates/slides.py` and `slides-en.py`, which `build.py` runs. Slides have no HTML template path, so `fidelity.py` does not measure them, and the IR has no PPTX writer.
@@ -377,7 +380,8 @@ Keep the current release note as `RELEASE_NOTES_V<version>.md` at the repository
 
 `LXGWWenKai-Regular.ttf` is an open-source font from the LXGW WenKai project.
 Fallback without LXGW WenKai: Source Han Serif SC -> Noto Serif CJK SC -> Songti SC -> STSong -> Georgia.
-English templates use Charter serif.
-The skill ZIP does not bundle LXGW WenKai TTF files. They are about 24MB each and can make upload or execution time out. Before building Chinese documents, the skill checks for missing fonts and downloads them from the official GitHub source into `assets/fonts/`. WeasyPrint then uses the existing relative `@font-face` paths without changing HTML.
+English templates set body text in Source Serif 4. What that face lacks -- CJK, a star, a circled number -- falls back to the bundled LXGW WenKai before any host font.
+A template resolves every glyph from a face in `assets/fonts/`. Naming a bundled family without declaring its `@font-face`, or leaving a glyph to a host font, makes the page depend on the machine that rendered it: the document baseline compares font families, and a host face is what `pdffonts` reports when that happens. Declare the face, and put the bundled file first in `src`; `local()` is the fallback for an install that has no file, not a way to prefer the host's copy.
+The skill ZIP does not bundle LXGW WenKai TTF files. They are about 24MB each and can make upload or execution time out. Before building Chinese documents, the skill checks for missing fonts and downloads them from the official GitHub source into `assets/fonts/`. WeasyPrint then uses the existing relative `@font-face` paths without changing HTML. An English document built from the ZIP without those files takes its star and circled numbers from a host face, as it did before the fallback was declared.
 
 Quote cards set their own faces, both in `assets/fonts/` and both shipped by the repository: `HuiwenMincho-Regular.ttf` (汇文明朝体) for Chinese and `CormorantGaramond-Variable.ttf` for Latin, the latter set at weight 550 (`SERIF_WEIGHT`) so its stems carry the Mincho's ink. The ZIP leaves both out for the same size reason, so a card is built from a checkout. A `@font-face` descriptor takes the family name literally: Chromium drops a rule written with `var()`, silently, and the page then renders in a system face that shares the name. Write the name into the descriptor, and keep `require_faces()` in front of the build so a missing file fails instead of substituting.

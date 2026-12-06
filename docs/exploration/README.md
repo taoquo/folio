@@ -38,6 +38,7 @@
 | `quote-ink/README.md` | 墨法：九种水墨组织的对照与筛选 | 2026-11-15 | 已采纳 | 本地 | `scripts/quote_card.py` 的 `ART_KINDS` |
 | `quote-samples/README.md` | 案例与句子的挑选：可核实的出处与适合成卡的长短 | 2026-11-15 | 已采纳 | 本地 | `references/fixtures/quote/` |
 | `quote-styles/README.md` | 卡面排法：竖排、横排与字号梯度的对照 | 2026-11-15 | 已采纳 | 本地 | `references/quote-cards.md` 的几何表 |
+| [typesetting-engine-review/README.md](typesetting-engine-review/README.md) | 排版引擎独立审查的一手测量：IR 回退率、主题投影、Web 视口、幻灯片几何、引语卡对比度 | 2026-12-06 | 历史记录 | 随仓库 | `docs/audits/2026-12-06-typesetting-engine-review.md`（本地） |
 
 标为「本地」的十篇是工作笔记，按 `.gitignore` 留在本机、不随仓库发布。它们在
 表内只写文件名，因为链接在克隆下来的仓库里会失效；读正文请用本机的工作目录。

@@ -179,18 +179,26 @@ def _run(argv: list[str]) -> str:
     env = dict(os.environ)
     env.setdefault("XDG_CACHE_HOME", tempfile.gettempdir())
     try:
-        result = subprocess.run(argv, capture_output=True, text=True, check=False,
+        result = subprocess.run(argv, capture_output=True, check=False,
                                 timeout=180, env=env)
     except (OSError, subprocess.SubprocessError) as exc:
         raise RuntimeError(f"{argv[0]} unavailable: {exc}") from exc
     if result.returncode != 0:
-        detail = (result.stderr or result.stdout or "").strip().splitlines()
+        detail = (result.stderr or result.stdout or b"").decode("utf-8", "replace").strip().splitlines()
         raise RuntimeError(detail[-1] if detail else f"{argv[0]} failed")
-    return result.stdout or ""
+    # Decoded here rather than by the subprocess: Poppler can emit bytes that
+    # are not valid UTF-8 for a glyph it cannot map back, and a measurement
+    # that crashed on one of them would be a measurement that never ran.
+    return result.stdout.decode("utf-8", "replace")
 
 
-def _words_by_page(pdf: Path) -> tuple[list[list[Word]], list[tuple[float, float]]]:
-    """Word boxes and page sizes, from Poppler's XHTML output."""
+def words_by_page(pdf: Path) -> tuple[list[list[Word]], list[tuple[float, float]]]:
+    """Word boxes and page sizes, from Poppler's XHTML output.
+
+    The one place word geometry is read. Every consumer -- the inspector, the
+    spacing probe, the geometry gate -- sees the same boxes, so two of them
+    cannot disagree about where a word is.
+    """
     text = _run(["pdftotext", "-bbox", str(pdf), "-"])
     # The document declares a namespace; strip it so element names are plain.
     text = re.sub(r'\sxmlns="[^"]+"', "", text, count=1)
@@ -327,7 +335,7 @@ def inspect(pdf: Path, *, text_block_height: float | None = None) -> InspectorRe
     report.fonts = _extract_fonts(pdf)
 
     try:
-        pages, sizes = _words_by_page(pdf)
+        pages, sizes = words_by_page(pdf)
     except RuntimeError as exc:
         report.notes.append(str(exc))
         report.unresolved.append("word geometry")
@@ -542,6 +550,8 @@ def render_text(reports: list[InspectorReport]) -> str:
                      f"(spanning paragraphs {pag['paragraphs_spanning_pages']})")
         if payload["unresolved"]:
             lines.append(f"    unresolved: {', '.join(payload['unresolved'])}")
+        for note in payload["notes"]:
+            lines.append(f"    note: {note}")
         lines.append("")
     return "\n".join(lines).rstrip()
 
