@@ -13,6 +13,12 @@ Word boxes come from `pdftotext -bbox`, which Poppler already provides, so no
 new dependency is introduced, and they are read through the one primitive the
 inspector and the spacing probe already use.
 
+Poppler clips that output to the page box and drops a word that lies entirely
+outside it, so the gate reads the page twice: once as it ships, for the page
+sizes, and once from a copy whose page boxes reach past every edge. Without
+the second reading a column of a table too wide for the paper is not measured
+at all -- it is simply absent, and the page is reported clean.
+
 Only text is measured. A rule, an image or a diagram that leaves the page is
 not seen here, and a page whose words are all inside the page is not thereby
 a well-composed page.
@@ -27,8 +33,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +63,18 @@ COLLISION_AXIS = 0.5
 # How many defects the text report lists before it says how many more there
 # are. The JSON report carries all of them.
 LISTED_DEFECTS = 12
+
+# How far past the page the measurement still looks, in page lengths. The
+# widened copy is what makes a word that left the page entirely visible, and
+# four page lengths is far beyond any overhang a layout produces; text further
+# away than that is not measured.
+PAGE_REACH = 4.0
+
+# Poppler cuts a word that crosses the page edge at a glyph boundary, so a word
+# at an edge reads differently with the clip moved. A word this close to an
+# edge is one Poppler may have cut, so it is not required to appear whole in
+# the clipped reading when the two are compared.
+EDGE_BAND = 1.0
 
 Box = tuple[float, float, float, float]
 
@@ -147,22 +166,193 @@ def _collisions(words: list[Word]) -> list[tuple[Word, Word, float]]:
     return found
 
 
+def _rotation(page: Any) -> int:
+    """The page's `/Rotate`, including one inherited from a parent node."""
+    node = page
+    for _ in range(32):  # a page tree is a few levels deep; a cycle is not a tree
+        value = node.get("/Rotate")
+        if value is not None:
+            return int(value.get_object()) % 360
+        parent = node.get("/Parent")
+        if parent is None:
+            break
+        node = parent.get_object()
+    return 0
+
+
+def _page_box(page: Any) -> Box:
+    """The box Poppler clips to: the crop box, or the media box, and their overlap."""
+    left, bottom, right, top = (float(value) for value in page.cropbox)
+    media_left, media_bottom, media_right, media_top = (float(value) for value in page.mediabox)
+    box = (
+        max(left, media_left), max(bottom, media_bottom),
+        min(right, media_right), min(top, media_top),
+    )
+    if box[2] <= box[0] or box[3] <= box[1]:
+        raise ValueError("the page box has no area")
+    return box
+
+
+def _unclipped(
+    pdf: Path,
+) -> tuple[list[list[Word]], list[tuple[float, float]], list[tuple[float, float]]]:
+    """Every word on every page in display coordinates, with the page sizes.
+
+    Poppler drops a word that lies entirely outside the page box, so a
+    measurement of the page as it ships never sees the text that left the page
+    furthest: a column of a table too wide for the paper is simply absent. A
+    copy of the PDF whose page boxes reach past every edge keeps those words.
+
+    The box grows on all four sides, which moves the corner Poppler measures
+    from by the reach on each axis; every word is moved back by it, so the
+    words that were inside the page keep the coordinates they had. Poppler
+    reports a page's unrotated size and its words in the turned frame, so the
+    size the words are measured against is the box with its axes swapped when
+    the page is turned a quarter.
+
+    Returns the words, the size of each page as displayed, and the size of
+    each page box as Poppler reports it.
+    """
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import RectangleObject
+
+    reader = PdfReader(str(pdf))
+    source = list(reader.pages)
+    boxes = [_page_box(page) for page in source]
+    # One reach for the whole file: it is subtracted from every word, so it
+    # has to be the same on every page.
+    reach = max(max(right - left, top - bottom) for left, bottom, right, top in boxes) * PAGE_REACH
+
+    writer = PdfWriter()
+    sizes: list[tuple[float, float]] = []
+    for page, (left, bottom, right, top) in zip(source, boxes, strict=True):
+        rotation = _rotation(page)
+        if rotation not in (0, 90, 180, 270):
+            raise ValueError(f"page rotation {rotation} is not a right angle")
+        # Poppler reads the crop box clipped to the media box, so both grow.
+        widened = RectangleObject((left - reach, bottom - reach, right + reach, top + reach))
+        page.mediabox = widened
+        page.cropbox = widened
+        writer.add_page(page)
+        width, height = right - left, top - bottom
+        sizes.append((height, width) if rotation in (90, 270) else (width, height))
+
+    with TemporaryDirectory() as raw:
+        copy = Path(raw) / "widened.pdf"
+        with copy.open("wb") as handle:
+            writer.write(handle)
+        pages, _ = words_by_page(copy)
+    return [
+        [
+            replace(
+                word,
+                x_min=word.x_min - reach, y_min=word.y_min - reach,
+                x_max=word.x_max - reach, y_max=word.y_max - reach,
+            )
+            for word in words
+        ]
+        for words in pages
+    ], sizes, [(right - left, top - bottom) for left, bottom, right, top in boxes]
+
+
+def _clear_of_edges(word: Word, width: float, height: float) -> bool:
+    return (
+        word.x_min > EDGE_BAND and word.y_min > EDGE_BAND
+        and word.x_max < width - EDGE_BAND and word.y_max < height - EDGE_BAND
+    )
+
+
+# Poppler prints a box to 0.01 pt and a coordinate that lands on a rounding
+# boundary can print a hundredth either way, so two readings of one word are
+# the same place when they agree to within this.
+SAME_PLACE = 0.02
+
+
+def _same_place(first: Word, second: Word) -> bool:
+    return (
+        abs(first.x_min - second.x_min) <= SAME_PLACE
+        and abs(first.y_min - second.y_min) <= SAME_PLACE
+        and abs(first.x_max - second.x_max) <= SAME_PLACE
+        and abs(first.y_max - second.y_max) <= SAME_PLACE
+    )
+
+
+def _is_part_of(part: Word, whole: Word) -> bool:
+    """Whether `part` is a word Poppler cut from `whole`, or read `whole` as two."""
+    return (
+        (whole.text.startswith(part.text) or whole.text.endswith(part.text))
+        and whole.x_min - SAME_PLACE <= part.x_min and part.x_max <= whole.x_max + SAME_PLACE
+        and whole.y_min - SAME_PLACE <= part.y_min and part.y_max <= whole.y_max + SAME_PLACE
+    )
+
+
+def _by_text(words: list[Word]) -> dict[str, list[Word]]:
+    grouped: dict[str, list[Word]] = {}
+    for word in words:
+        grouped.setdefault(word.text, []).append(word)
+    return grouped
+
+
+def _agrees(clipped: list[Word], widened: list[Word], width: float, height: float) -> bool:
+    """Whether the clipped reading is the widened one with the page edges cut out.
+
+    Poppler cuts a word that crosses an edge at a glyph boundary, and it can
+    read one word as two, so the readings may differ in how the text is cut
+    into words. What they may not differ in is the text or where it is: every
+    word of one reading has to be a word of the other, or a piece of one, in
+    the same place.
+    """
+    whole = _by_text(widened)
+    for word in clipped:
+        if any(_same_place(word, other) for other in whole.get(word.text, ())):
+            continue
+        if not any(_is_part_of(word, other) for other in widened):
+            return False
+    seen = _by_text(clipped)
+    for word in widened:
+        if not _clear_of_edges(word, width, height):
+            continue
+        if any(_same_place(word, other) for other in seen.get(word.text, ())):
+            continue
+        if not any(_is_part_of(other, word) for other in clipped):
+            return False
+    return True
+
+
+def _same_size(first: tuple[float, float], second: tuple[float, float]) -> bool:
+    return all(abs(a - b) <= 0.01 for a, b in zip(first, second, strict=True))
+
+
 def measure(pdf: Path) -> GeometryReport:
     """Measure one built PDF. A PDF that cannot be read does not pass."""
     report = GeometryReport(path=str(pdf))
     try:
-        pages, sizes = words_by_page(pdf)
+        clipped, reported = words_by_page(pdf)
+        pages, sizes, boxes = _unclipped(pdf)
     except Exception as exc:  # noqa: BLE001 - any failure to read is a failed gate
         report.error = f"{type(exc).__name__}: {exc}"
         return report
+    if not (len(pages) == len(sizes) == len(boxes) == len(clipped) == len(reported)):
+        report.error = "the widened copy does not have the same pages"
+        return report
 
-    for index, (words, (width, height)) in enumerate(zip(pages, sizes, strict=True), 1):
+    for index, (inside, words, (width, height), box, seen) in enumerate(
+        zip(clipped, pages, sizes, boxes, reported, strict=True), 1
+    ):
         report.pages += 1
-        report.words += len(words)
-        report.page_sizes.append((width, height))
         if width <= 0 or height <= 0:
             report.error = f"page {index} has no measurable size"
             return report
+        # The widened copy has to be the same page with its clip moved: the
+        # same box, and the same words in the same places. If it read anything
+        # else, the measurement would be of something other than this PDF, and
+        # a gate that cannot read its own artifact has no verdict to give.
+        if not _same_size(box, seen) or not _agrees(inside, words, width, height):
+            report.error = f"page {index}: the widened copy does not read the same page"
+            return report
+
+        report.words += len(words)
+        report.page_sizes.append((width, height))
         if not words:
             report.ink.append(None)
             continue
@@ -180,7 +370,14 @@ def measure(pdf: Path) -> GeometryReport:
                     kind="page-overflow", page=index, text=word.text, box=_box(word),
                     detail=f"{past:.2f}pt past the page edge",
                 ))
-        for under, over, share in _collisions(words):
+        # Text that is wholly off the page is clipped away and covers nothing
+        # a reader sees, so it is reported as overflow and not as a collision.
+        # Its overlap with a word on the page is not text under text.
+        on_page = [
+            word for word in words
+            if word.x_max > 0 and word.y_max > 0 and word.x_min < width and word.y_min < height
+        ]
+        for under, over, share in _collisions(on_page):
             report.defects.append(Defect(
                 kind="collision", page=index, text=under.text, box=_box(under),
                 detail=f"{share:.0%} of it is under {over.text!r}",

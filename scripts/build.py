@@ -1555,24 +1555,27 @@ def _pdf_text(pdf: Path) -> str:
 
 
 def placeholder_hits(path: Path) -> list[str]:
-    """The slots and the author notes an artifact still shows.
+    """The slots an artifact still shows, and the notes an HTML source still carries.
 
     HTML is read as source with its comments removed: a comment is not rendered,
     so a placeholder inside one never reaches a page, and usage notes mention
-    `{{VAR}}` by name. A PDF is read as the text a reader sees, which is the
-    only thing that matters for it. A slot that a line break split between its
-    braces is rejoined first, because the reader sees the slot, not the break.
+    `{{VAR}}` by name. A note to the template's author is scanned for there too,
+    because the source is where an author leaves one.
+
+    A PDF is read as the text a reader sees, which is the only thing that
+    matters for it. A slot that a line break split between its braces is
+    rejoined first, because the reader sees the slot, not the break. A
+    bracketed phrase on a finished page is not a note -- it is something the
+    author wrote -- so there only a printed slot counts.
     """
     if path.suffix.lower() == ".pdf":
         text = _pdf_text(path)
         text = re.sub(r"\{\s*\{", "{{", text)
         text = re.sub(r"\}\s*\}", "}}", text)
-        scannable = text
-        hits = [re.sub(r"\s+", " ", hit) for hit in PLACEHOLDER.findall(scannable)]
-    else:
-        text = path.read_text(encoding="utf-8", errors="replace")
-        scannable = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
-        hits = list(PLACEHOLDER.findall(scannable))
+        return [re.sub(r"\s+", " ", hit) for hit in PLACEHOLDER.findall(text)]
+    text = path.read_text(encoding="utf-8", errors="replace")
+    scannable = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    hits = list(PLACEHOLDER.findall(scannable))
     notes = [
         note for note in BRACKET_NOTE.findall(scannable)
         if any(word in note.lower() for word in NOTE_WORDS)
@@ -1581,11 +1584,24 @@ def placeholder_hits(path: Path) -> list[str]:
 
 
 def check_placeholders(paths: list[str]) -> int:
+    """Scan the published artifacts, or the paths given, for slots and author notes.
+
+    The default set is the HTML that ships plus the built document examples,
+    and it has to hold at least one PDF. `assets/examples/` is ignored by git,
+    so a clean checkout has none until something builds one, and a scan that
+    read no document would pass having measured nothing.
+    """
     if not paths:
-        paths = [str(path.relative_to(ROOT)) for path in published_artifacts()]
-        if not paths:
+        found = published_artifacts()
+        if not found:
             print("ERROR: no published artifacts found to scan")
             return 2
+        if not any(path.suffix.lower() == ".pdf" for path in found):
+            print("ERROR: no built document among the published artifacts to scan")
+            print("  The scan reads the built examples as well as the HTML, and a clean")
+            print("  checkout has none. Build one first: python scripts/build.py one-pager")
+            return 2
+        paths = [str(path.relative_to(ROOT)) for path in found]
 
     failures = 0
     for raw in paths:
@@ -1609,11 +1625,17 @@ def check_placeholders(paths: list[str]) -> int:
         else:
             print(f"OK: {rel}: no placeholders")
 
+    if failures == 0:
+        pdfs = sum(1 for raw in paths if Path(raw).suffix.lower() == ".pdf")
+        print(f"OK: {len(paths)} artifact(s) scanned, {pdfs} of them PDF(s)")
     return 0 if failures == 0 else 1
 
 
-# A note to the template's author, left in the markup. It reaches a page when
-# nothing replaces it, so it is scanned for the way a `{{}}` slot is.
+# A note to the template's author, left in the source markup. It reaches a page
+# when nothing replaces it, so an HTML source is scanned for it the way it is
+# scanned for a `{{}}` slot. A built PDF is not: a bracketed phrase in finished
+# text is the author's prose, and reading it as a note refuses a document for
+# what it says.
 BRACKET_NOTE = re.compile(r"\[[^\]\n]{15,140}\]")
 NOTE_WORDS = ("placeholder", "占位", "replace with", "替换为", "compiled by the drawing dsl")
 

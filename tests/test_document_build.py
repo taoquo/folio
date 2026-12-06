@@ -200,6 +200,69 @@ class UnfilledSlotTests(TestCase):
         self.assertNotIn("missing", outcome.to_json())
 
 
+class PipelineAgreementTests(TestCase):
+    """The pipeline variable chooses how a document is built, not whether it is refused.
+
+    The two paths used to decide for themselves what an open slot is, so a
+    document one path refused was delivered by the other. The rule is one rule
+    now, and every mode is held to it.
+    """
+
+    SUBTITLE = "One-line subtitle or the single sharpest claim."
+
+    def _with_subtitle(self, value: str) -> dict:
+        data = _fixture("canonical-en-one-pager")
+        broken = dict(data)
+        broken["content"] = dict(data.get("content") or {})
+        key = next(name for name in broken["content"] if self.SUBTITLE in name)
+        broken["content"][key] = value
+        return broken
+
+    def _assert_every_mode_refuses(self, fixture: dict, missing: list[str]) -> None:
+        import tempfile
+
+        for mode in pipeline.MODES:
+            with self.subTest(mode=mode):
+                with tempfile.TemporaryDirectory() as tmp:
+                    out = Path(tmp) / "out.pdf"
+                    outcome = document_build.build(fixture, out, pipeline=mode)
+                    self.assertFalse(out.exists(), "a refused build must not leave a PDF behind")
+                self.assertEqual(missing, outcome.missing)
+                self.assertIn(f"{len(missing)} unfilled placeholder(s)", outcome.error or "")
+
+    def test_a_value_that_looks_like_a_slot_is_refused_by_every_mode(self) -> None:
+        # The value is printed as written, so the reader would see a slot.
+        self._assert_every_mode_refuses(
+            self._with_subtitle("An executive summary on {{SUBTITLE_SLOT}} and quality"),
+            ["SUBTITLE_SLOT"],
+        )
+
+    def test_an_empty_value_is_refused_by_every_mode(self) -> None:
+        # An empty string is not a value: the slot is open whichever path fills.
+        self._assert_every_mode_refuses(self._with_subtitle(""), [self.SUBTITLE])
+
+    def test_a_slot_written_only_in_a_comment_does_not_refuse_a_document(self) -> None:
+        # The resume template documents {{VAR}} in a comment. A resume that says
+        # nothing about it is complete, and both paths build it.
+        import tempfile
+
+        data = _fixture("canonical-en-resume")
+        content = dict(data.get("content") or {})
+        self.assertIn("{{VAR}}", content)
+        del content["{{VAR}}"]
+        without = dict(data)
+        without["content"] = content
+
+        for mode in pipeline.MODES:
+            with self.subTest(mode=mode):
+                with tempfile.TemporaryDirectory() as tmp:
+                    out = Path(tmp) / "out.pdf"
+                    outcome = document_build.build(without, out, pipeline=mode)
+                    self.assertIsNone(outcome.error, outcome.error)
+                    self.assertEqual([], outcome.missing)
+                    self.assertTrue(out.is_file())
+
+
 class ProjectionIntegrationTests(TestCase):
     """The projection reaches the page, and the switch turns it off.
 

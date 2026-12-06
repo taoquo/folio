@@ -115,6 +115,61 @@ class SkeletonTests(TestCase):
         self.assertTrue(found & ids, "no rendered id maps back to an IR node")
 
 
+class OpenSlotTests(TestCase):
+    """The writer reports what the filled markup still shows.
+
+    It used to report the slots it could not place, which counted a slot in a
+    comment and let a value that looks like a slot through. What is open is
+    what a reader would see, and that is read from the markup.
+    """
+
+    @staticmethod
+    def _bridged(template: str, values: dict[str, str]):
+        return bridge_template(
+            template, values, document_id="t", lang="en-US", genre="one-pager",
+            bridge_map=default_map_for("one-pager", "en-US"),
+        )
+
+    def test_a_slot_in_a_comment_is_not_reported(self) -> None:
+        template = "<html><body><!-- usage: {{VAR}} --><p>{{TITLE}}</p></body></html>"
+        result = fill_template(template, self._bridged(template, {"TITLE": "Three days"}))
+        self.assertEqual([], result.missing)
+        self.assertIn("<!-- usage: {{VAR}} -->", result.html)
+
+    def test_a_slot_in_a_comment_takes_no_value(self) -> None:
+        # The note is left as the template's author wrote it, and the value it
+        # names is still there for the slot that is on the page.
+        template = "<html><body><!-- {{TITLE}} --><p>{{TITLE}}</p></body></html>"
+        result = fill_template(template, self._bridged(template, {"TITLE": "Three days"}))
+        self.assertEqual([], result.missing)
+        self.assertIn("<!-- {{TITLE}} -->", result.html)
+        self.assertIn("<p>Three days</p>", result.html)
+
+    def test_a_slot_in_a_comment_does_not_shift_a_numbered_value(self) -> None:
+        # The occurrence count decides which numbered value a bullet takes, so
+        # a slot in a comment must not be counted as one.
+        template = (
+            "<html><body><!-- {{BULLET}} --><ul>"
+            "<li>{{BULLET}}</li><li>{{BULLET}}</li></ul></body></html>"
+        )
+        values = {"BULLET 1": "first item", "BULLET 2": "second item"}
+        result = fill_template(template, self._bridged(template, values))
+        self.assertEqual([], result.missing)
+        self.assertIn("<li>first item</li>", result.html)
+        self.assertIn("<li>second item</li>", result.html)
+
+    def test_a_value_that_looks_like_a_slot_is_reported(self) -> None:
+        template = "<html><body><p>{{TITLE}}</p></body></html>"
+        values = {"TITLE": "Use {{OTHER}} in the template"}
+        result = fill_template(template, self._bridged(template, values))
+        self.assertEqual(["OTHER"], result.missing)
+
+    def test_a_slot_with_no_value_is_still_reported(self) -> None:
+        template = "<html><body><p>{{TITLE}}</p><p>{{SUBTITLE}}</p></body></html>"
+        result = fill_template(template, self._bridged(template, {"TITLE": "Three days"}))
+        self.assertEqual(["SUBTITLE"], result.missing)
+
+
 class FidelityHarnessTests(TestCase):
     def test_the_harness_finds_a_fixture_per_genre(self) -> None:
         import fidelity

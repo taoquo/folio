@@ -83,7 +83,7 @@ python3 scripts/build.py --check  # scan templates for CSS rule violations
 python3 scripts/build.py --sync   # check CSS token drift across templates
 python3 scripts/build.py --check-index  # check homepage miniature parity across index.html / index-zh.html
 python3 scripts/build.py --verify # verify templates, page counts, fonts, and slides
-python3 scripts/build.py --check-placeholders     # scan every published HTML artifact, as CI does
+python3 scripts/build.py --check-placeholders     # published HTML and built PDFs; refuses without a built example
 python3 scripts/build.py --check-placeholders path/to/filled.html
 python3 scripts/build.py --check-orphans [path/to/doc.pdf]  # scan for orphan trailing lines in built PDFs
 python3 scripts/build.py --check-rhythm  # warn on monotonous slide sequences, as CI does
@@ -290,6 +290,8 @@ Do not replace a template's spacing with the model's rules. A differential exper
 `python3 scripts/build.py` builds each document example from a fixture in `references/fixtures/document/showcase/` through the IR, so the example a reader sees is what the engine produces. The showcase fixtures were written for the examples; a generated fixture from the general corpus reads like test data.
 
 A fixture declares how many placeholders its document may still show, in `expected.hard.unfilled`. The showcase fixtures declare 0: a slot with no value fails the build and names itself, rather than reaching the page. A fixture that is partial by design omits the number.
+
+What counts as open is decided once, in `scripts/placeholders.py`, and read from the filled markup, so every pipeline refuses the same documents. A slot with no value, a slot whose value is blank, and a value that itself looks like a slot all count. A slot written inside an HTML comment does not, because a comment never reaches a page.
 
 A diagram target keeps its own path: a diagram is not a document, and it is rendered from its template with an output profile applied.
 

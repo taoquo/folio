@@ -22,14 +22,15 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}", re.DOTALL)
+from placeholders import PLACEHOLDER, open_slots, slot_name, split_comments
+
 BODY = re.compile(r"(<body[^>]*>)(.*?)(</body>)", re.DOTALL | re.IGNORECASE)
 STYLE = re.compile(r"<style[^>]*>.*?</style>", re.DOTALL | re.IGNORECASE)
 
 
 @dataclass
 class FillResult:
-    """What the fill produced, and what it could not place."""
+    """What the fill produced, and the slots its markup still shows."""
 
     html: str
     filled: int = 0
@@ -57,11 +58,6 @@ def body_of(template_html: str) -> str:
     return match.group(2) if match else template_html
 
 
-def _normalise(text: str) -> str:
-    """A placeholder name reduced to a comparable form."""
-    return re.sub(r"\s+", " ", text).strip()
-
-
 def _aliases(placeholder: str) -> tuple[str, ...]:
     """Names a value may carry to fill this placeholder.
 
@@ -69,7 +65,7 @@ def _aliases(placeholder: str) -> tuple[str, ...]:
     semantic ids. Both are accepted so a value is placed whether it came from a
     fixture or from a bridge.
     """
-    name = _normalise(placeholder)
+    name = slot_name(placeholder)
     bare = name[2:-2].strip() if name.startswith("{{") and name.endswith("}}") else name
     # Both spellings name the same slot: a fixture writes the template's own text
     # with its braces, a bridge carries the bare name.
@@ -168,7 +164,7 @@ def collect_values(document: Any) -> dict[str, str]:
             locator = getattr(source, "locator", None)
             if isinstance(locator, str) and locator:
                 if text:
-                    values.setdefault(_normalise(locator), text)
+                    values.setdefault(slot_name(locator), text)
                     values.setdefault(locator.strip(), text)
                 # A bridge labels a slot like `{{数字}}`; the template asks for
                 # `数字`, so the braces come off.
@@ -239,7 +235,6 @@ def fill_template(template_html: str, document: Any) -> FillResult:
     """
     values = {key: value for key, value in collect_values(document).items() if value}
     used: set[str] = set()
-    missing: list[str] = []
     filled = 0
 
     # How many times each placeholder name has been asked for, so a document
@@ -293,7 +288,7 @@ def fill_template(template_html: str, document: Any) -> FillResult:
         comes last because it is the weakest signal and the one that swapped two
         values in the equity report.
         """
-        name = _normalise(placeholder)
+        name = slot_name(placeholder)
         found: list[str] = []
 
         # 1. The placeholder's own text, which is how a fixture fills a template.
@@ -335,12 +330,14 @@ def fill_template(template_html: str, document: Any) -> FillResult:
 
     def replace(match: re.Match) -> str:
         nonlocal filled
-        name = _normalise(match.group(1))
+        name = slot_name(match.group(1))
         asked[name] = asked.get(name, 0) + 1
 
         options = candidates_for(match.group(1))
         if not options:
-            missing.append(name)
+            # The slot stays as the template wrote it. Whether the document is
+            # open is read from the markup afterwards, by the one rule both
+            # paths share.
             return match.group(0)
 
         # The first time a placeholder is seen, take an unused value; after
@@ -357,6 +354,19 @@ def fill_template(template_html: str, document: Any) -> FillResult:
             bullet_cursor[name] = bullet_cursor.get(name, 0) + 1
             bullet_used.add(values[chosen])
         return values[chosen]
+
+    def fill(markup: str) -> str:
+        """Substitute in the pieces a reader sees.
+
+        A comment is not rendered, so a slot inside one is the template's own
+        usage note rather than a slot: it is left as written and takes no
+        value, which also keeps it out of the count that decides which
+        numbered value an occurrence takes.
+        """
+        return "".join(
+            piece if is_comment else PLACEHOLDER.sub(replace, piece)
+            for piece, is_comment in split_comments(markup)
+        )
 
     # The whole document is filled, not just the body: the head carries the
     # title, author, description and keywords, and leaving them as literal
@@ -379,10 +389,15 @@ def fill_template(template_html: str, document: Any) -> FillResult:
                 bullet_used.clear()
                 filled_parts.append(part)
                 continue
-            filled_parts.append(PLACEHOLDER.sub(replace, part))
+            filled_parts.append(fill(part))
         html = "".join(filled_parts)
     else:
-        html = PLACEHOLDER.sub(replace, template_html)
+        html = fill(template_html)
+
+    # What is still open is read from the filled markup rather than from the
+    # substitution: a value that itself looks like a slot is printed as one,
+    # and a slot in a comment is never printed at all.
+    missing = open_slots(html)
 
     # A value the template never asked for is reported, so content is not lost
     # without anyone noticing.

@@ -40,10 +40,10 @@ from document_ir.bridge import bridge_template, default_map_for  # noqa: E402
 from document_ir.model import Document  # noqa: E402
 from document_ir.validate import validate  # noqa: E402
 from document_ir.writers import write_html  # noqa: E402
+from placeholders import PLACEHOLDER, open_slots, slot_name, split_comments  # noqa: E402
 
 TEMPLATES = ROOT / "assets" / "templates"
 STYLE_BLOCK = re.compile(r"<style>.*?</style>", re.DOTALL)
-PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 
 
 @dataclass
@@ -233,19 +233,26 @@ def legacy_fill(template_text: str, content: dict[str, str]) -> tuple[str, list[
     The second value is read from the filled markup rather than from the
     substitution, so it is the same thing the page would show: a slot nothing
     filled, a structural label with no default, and a value that itself looks
-    like a slot all count.
+    like a slot all count. So does a slot whose value is blank, because an
+    empty string is not a fill. A slot inside a comment does not, because a
+    comment is not rendered.
     """
     from section_defaults import apply_section_defaults
 
     normalised = {}
     for key, value in content.items():
         name = key[2:-2] if key.startswith("{{") and key.endswith("}}") else key
-        normalised[re.sub(r"\s+", " ", name).strip()] = value
+        normalised[slot_name(name)] = value
 
     seen: dict[str, int] = {}
 
+    def filled(value: str | None, slot: str) -> str:
+        # A blank value is not a fill. Leaving the slot where it is makes the
+        # residue name it exactly as it names a slot with no value at all.
+        return value if value is not None and str(value).strip() else slot
+
     def substitute(match: re.Match) -> str:
-        name = re.sub(r"\s+", " ", match.group(1)).strip()
+        name = slot_name(match.group(1))
         seen[name] = seen.get(name, 0) + 1
         occurrence = seen[name]
 
@@ -255,13 +262,17 @@ def legacy_fill(template_text: str, content: dict[str, str]) -> tuple[str, list[
         fallback = f"{name} 1" if occurrence == 1 and f"{name} 1" in normalised else name
         for candidate in (f"{name} {occurrence}", f"{name}{occurrence}", name):
             if candidate in normalised:
-                return normalised[candidate]
-        return normalised.get(fallback, match.group(0))
+                return filled(normalised[candidate], match.group(0))
+        return filled(normalised.get(fallback), match.group(0))
 
-    substituted = PLACEHOLDER.sub(substitute, template_text)
+    # A slot in a comment is a usage note rather than a slot: it takes no
+    # value and does not count as an occurrence.
+    substituted = "".join(
+        piece if is_comment else PLACEHOLDER.sub(substitute, piece)
+        for piece, is_comment in split_comments(template_text)
+    )
     html = apply_section_defaults(substituted)
-    residue = [re.sub(r"\s+", " ", name).strip() for name in PLACEHOLDER.findall(html)]
-    return html, list(dict.fromkeys(residue))
+    return html, open_slots(html)
 
 
 def _legacy_html(template_text: str, content: dict[str, str]) -> str:

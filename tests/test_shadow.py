@@ -145,6 +145,38 @@ class LegacySubstitutionTests(TestCase):
         html = shadow._legacy_html("<p>{{A}}</p>", {})
         self.assertIn("{{A}}", html)
 
+    def test_a_blank_value_is_not_a_fill(self) -> None:
+        # An empty string is not a value. The slot stays where it is, so the
+        # residue names it exactly as it names a slot with no value at all.
+        html, missing = shadow.legacy_fill("<p>{{TITLE}}</p>", {"{{TITLE}}": ""})
+        self.assertEqual(["TITLE"], missing)
+        self.assertIn("{{TITLE}}", html)
+
+    def test_a_whitespace_value_is_not_a_fill(self) -> None:
+        _, missing = shadow.legacy_fill("<p>{{TITLE}}</p>", {"TITLE": "   "})
+        self.assertEqual(["TITLE"], missing)
+
+    def test_a_value_that_looks_like_a_slot_is_reported(self) -> None:
+        # The value is printed as written, so the reader sees a slot.
+        html, missing = shadow.legacy_fill("<p>{{TITLE}}</p>", {"TITLE": "Use {{OTHER}} here"})
+        self.assertEqual(["OTHER"], missing)
+        self.assertIn("Use {{OTHER}} here", html)
+
+    def test_a_slot_in_a_comment_is_not_reported(self) -> None:
+        html, missing = shadow.legacy_fill(
+            "<!-- usage: {{VAR}} --><p>{{TITLE}}</p>", {"TITLE": "Three days"}
+        )
+        self.assertEqual([], missing)
+        self.assertIn("<!-- usage: {{VAR}} -->", html)
+
+    def test_a_slot_in_a_comment_takes_no_value(self) -> None:
+        html, missing = shadow.legacy_fill(
+            "<!-- {{TITLE}} --><p>{{TITLE}}</p>", {"TITLE": "Three days"}
+        )
+        self.assertEqual([], missing)
+        self.assertIn("<!-- {{TITLE}} -->", html)
+        self.assertIn("<p>Three days</p>", html)
+
 
 class FixtureRunTests(TestCase):
     def test_a_real_fixture_compares_both_paths(self) -> None:

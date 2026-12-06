@@ -110,10 +110,80 @@ class MeasureTests(TestCase):
         defect = report.defects[0]
         self.assertEqual("page-overflow", defect.kind)
         self.assertEqual(1, defect.page)
-        # Poppler splits a word at the page edge, so the reported word is the
-        # part of it that reaches the edge.
-        self.assertTrue(defect.text.startswith("OVERF"), defect.text)
+        # The clip is moved off the page, so the word is measured whole rather
+        # than cut at the edge.
+        self.assertEqual("OVERFLOWING", defect.text)
         self.assertIn("past the page edge", defect.detail)
+
+    def test_a_word_entirely_past_the_page_edge_is_reported(self) -> None:
+        # Poppler drops a word that lies wholly outside the page, so a reading
+        # clipped to the page cannot see it: a table column past the paper was
+        # absent from the measurement, and the page was reported clean.
+        places = {
+            "right": "left:700pt; top:100pt",
+            "left": "left:-200pt; top:100pt",
+            "above": "left:100pt; top:-300pt",
+            "below": "left:100pt; top:1200pt",
+        }
+        for side, position in places.items():
+            with self.subTest(side=side):
+                body = (
+                    f'<div style="position:absolute; {position};'
+                    ' white-space:nowrap; font:20pt serif">FAR SIDE</div>'
+                )
+                with TemporaryDirectory() as raw:
+                    report = pg.measure(_pdf(Path(raw) / "far.pdf", body))
+                self.assertIsNone(report.error)
+                self.assertEqual(2, report.words)
+                self.assertEqual({"FAR", "SIDE"}, {defect.text for defect in report.defects})
+                self.assertTrue(all(d.kind == "page-overflow" for d in report.defects))
+
+    def test_a_table_column_past_the_paper_is_reported(self) -> None:
+        # A 900pt table on A4: the third column lies wholly past the page.
+        body = (
+            '<table style="width:900pt; table-layout:fixed; font:12pt serif">'
+            "<tr><td>first column</td><td>second column</td><td>third column</td></tr>"
+            "</table>"
+        )
+        with TemporaryDirectory() as raw:
+            report = pg.measure(_pdf(Path(raw) / "table.pdf", body))
+        self.assertIsNone(report.error)
+        past = {defect.text for defect in report.defects if defect.kind == "page-overflow"}
+        self.assertIn("third", past)
+        self.assertIn("column", past)
+
+    def test_a_rotated_page_is_measured_as_it_is_displayed(self) -> None:
+        # Poppler reports a page's unrotated size and its words in the turned
+        # frame. Measured against the wrong one, every word on a turned page
+        # reads as off the paper.
+        from pypdf import PdfReader, PdfWriter
+
+        clean = "<p>Three days to half a day.</p>"
+        far = clean + (
+            '<div style="position:absolute; left:700pt; top:100pt;'
+            ' white-space:nowrap; font:20pt serif">FAR RIGHT</div>'
+        )
+        for angle in (0, 90, 180, 270):
+            for label, body, expected in (("clean", clean, set()), ("far", far, {"FAR", "RIGHT"})):
+                with self.subTest(angle=angle, page=label):
+                    with TemporaryDirectory() as raw:
+                        pdf = _pdf(Path(raw) / "page.pdf", body)
+                        if angle:
+                            reader, writer = PdfReader(str(pdf)), PdfWriter()
+                            for page in reader.pages:
+                                writer.add_page(page).rotate(angle)
+                            turned = Path(raw) / "turned.pdf"
+                            with turned.open("wb") as handle:
+                                writer.write(handle)
+                            pdf = turned
+                        report = pg.measure(pdf)
+                    self.assertIsNone(report.error)
+                    width, height = report.page_sizes[0]
+                    if angle in (90, 270):
+                        self.assertGreater(width, height)
+                    else:
+                        self.assertLess(width, height)
+                    self.assertEqual(expected, {defect.text for defect in report.defects})
 
     def test_text_under_text_is_reported(self) -> None:
         body = (
@@ -145,6 +215,59 @@ class MeasureTests(TestCase):
             report = pg.measure(pdf)
         json.dumps(report.to_json())
         self.assertIn("OK:", pg.render_text(report))
+
+
+class AgreementTests(TestCase):
+    """The widened copy is trusted only when it reads the same page as the original.
+
+    The gate measures a copy of the PDF with its page boxes enlarged, because
+    Poppler drops a word that lies outside the page. If that copy read anything
+    other than the same page with its clip moved, the measurement would be of
+    something else, so the two readings are compared before either is used.
+    """
+
+    WIDTH, HEIGHT = 595.28, 841.89
+
+    def test_the_same_reading_agrees(self) -> None:
+        words = [_word("Three", 62.25, 68.25, 90.23, 81.54), _word("days", 93.23, 68.25, 115.23, 81.54)]
+        self.assertTrue(pg._agrees(words, list(words), self.WIDTH, self.HEIGHT))
+
+    def test_a_hundredth_of_a_point_agrees(self) -> None:
+        # Poppler prints two decimals, and a coordinate that lands on the
+        # rounding boundary can print a hundredth either way.
+        first = [_word("be", 412.22, 394.41, 424.81, 409.49)]
+        second = [_word("be", 412.23, 394.41, 424.81, 409.49)]
+        self.assertTrue(pg._agrees(first, second, self.WIDTH, self.HEIGHT))
+
+    def test_a_word_cut_at_the_page_edge_agrees(self) -> None:
+        whole = [_word("OVERFLOWING", 536.0, 68.25, 620.0, 81.54)]
+        cut = [_word("OVERF", 536.0, 68.25, 595.0, 81.54)]
+        self.assertTrue(pg._agrees(cut, whole, self.WIDTH, self.HEIGHT))
+
+    def test_a_word_read_as_two_agrees(self) -> None:
+        whole = [_word("SET", 381.47, 169.59, 391.51, 176.22)]
+        two = [
+            _word("SE", 381.47, 169.59, 387.99, 176.22),
+            _word("T", 388.49, 169.59, 391.51, 176.22),
+        ]
+        self.assertTrue(pg._agrees(two, whole, self.WIDTH, self.HEIGHT))
+
+    def test_text_past_the_page_is_absent_from_the_clipped_reading_by_design(self) -> None:
+        widened = [_word("FAR", 700.0, 68.25, 736.0, 81.54)]
+        self.assertTrue(pg._agrees([], widened, self.WIDTH, self.HEIGHT))
+
+    def test_a_word_the_widened_reading_lacks_is_refused(self) -> None:
+        clipped = [_word("Three", 62.25, 68.25, 90.23, 81.54)]
+        self.assertFalse(pg._agrees(clipped, [], self.WIDTH, self.HEIGHT))
+
+    def test_a_word_the_widened_reading_adds_on_the_page_is_refused(self) -> None:
+        widened = [_word("Three", 62.25, 68.25, 90.23, 81.54)]
+        self.assertFalse(pg._agrees([], widened, self.WIDTH, self.HEIGHT))
+
+    def test_a_word_the_widened_reading_moves_is_refused(self) -> None:
+        clipped = [_word("Three", 62.25, 68.25, 90.23, 81.54)]
+        moved = [_word("Three", 362.25, 68.25, 390.23, 81.54)]
+        self.assertFalse(pg._agrees(clipped, moved, self.WIDTH, self.HEIGHT))
 
 
 @NEEDS_POPPLER

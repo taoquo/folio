@@ -585,9 +585,50 @@ class PlaceholderScanTests(TestCase):
         self.assertNotIn("diagrams", parents)
 
     def test_default_scan_reports_no_placeholders_in_the_repository(self) -> None:
+        if not any(path.suffix == ".pdf" for path in build.published_artifacts()):
+            self.skipTest("the default scan reads a built example; none in assets/examples")
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
             code = build.check_placeholders([])
+        self.assertEqual(0, code, buffer.getvalue())
+
+    def test_the_default_scan_refuses_a_checkout_with_no_built_document(self) -> None:
+        # The scan exists to read the documents that ship. With no built example
+        # it would pass having read the HTML alone, so it refuses instead.
+        with TemporaryDirectory() as raw:
+            page = Path(raw) / "index.html"
+            page.write_text("<p>Three days to half a day.</p>", encoding="utf-8")
+            original = build.published_artifacts
+            build.published_artifacts = lambda: [page]
+            try:
+                buffer = io.StringIO()
+                with contextlib.redirect_stdout(buffer):
+                    code = build.check_placeholders([])
+            finally:
+                build.published_artifacts = original
+        self.assertEqual(2, code)
+        self.assertIn("no built document", buffer.getvalue())
+
+    def test_a_note_in_an_html_source_is_flagged(self) -> None:
+        with TemporaryDirectory() as raw:
+            page = Path(raw) / "doc.html"
+            page.write_text("<p>[Replace with the customer's name]</p>", encoding="utf-8")
+            self.assertEqual(["[Replace with the customer's name]"], build.placeholder_hits(page))
+
+    @skipUnless(shutil.which("pdftotext"), "the scan reads a PDF with Poppler")
+    def test_a_note_in_the_prose_of_a_built_pdf_is_not_a_placeholder(self) -> None:
+        # The note rule reads an author's note in source markup. On a finished
+        # page a bracketed phrase is something the author wrote, and refusing
+        # the document for it would be refusing it for its words.
+        with TemporaryDirectory() as raw:
+            pdf = self._pdf(
+                Path(raw) / "doc.pdf",
+                "<p>The draft said [replace with real content] and the team shipped it.</p>",
+            )
+            self.assertEqual([], build.placeholder_hits(pdf))
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                code = build.check_placeholders([str(pdf)])
         self.assertEqual(0, code, buffer.getvalue())
 
     def test_scan_flags_an_unfilled_placeholder(self) -> None:

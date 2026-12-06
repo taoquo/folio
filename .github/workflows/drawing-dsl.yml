@@ -78,7 +78,12 @@ jobs:
       - name: Check token drift across templates
         run: python scripts/build.py --sync
       - name: Check published artifacts for unfilled placeholders
-        run: python scripts/build.py --check-placeholders
+        run: |
+          # The scan reads the built examples as well as the HTML, and
+          # assets/examples/ is ignored by git: build one, or the scan finds no
+          # document to read and refuses rather than passing on the HTML alone.
+          python scripts/build.py one-pager
+          python scripts/build.py --check-placeholders
       - name: Check slide deck rhythm
         run: python scripts/build.py --check-rhythm
       - name: Check stabilization converges and is idempotent
