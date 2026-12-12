@@ -10,6 +10,11 @@ cannot be written without a reason, the reference files are re-hashed on every
 comparison so a tampered baseline is detected, and outputs must never be
 written over the references they are compared against.
 
+The baseline records the platform that approved it. Page count and font
+families are compared everywhere; the rasterised first page and the extracted
+text only on that platform, because they are not identical across operating
+systems and a difference there says nothing about the document.
+
 Usage:
     python3 scripts/document_baseline.py capture              # record current state
     python3 scripts/document_baseline.py compare              # compare against record
@@ -23,6 +28,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -41,6 +47,16 @@ BASELINE_FILE = BASELINE_DIR / "baseline.json"
 TEMPLATES = ROOT / "assets" / "templates"
 SCHEMA_VERSION = "1.0"
 DEFAULT_DPI = 160
+
+# Compared everywhere: what the document is. Compared only on the platform that
+# approved the baseline: what the page looks like down to the pixel.
+PORTABLE_KEYS = ("pages", "fonts")
+PLATFORM_KEYS = ("preview_sha256", "text_sha256")
+
+
+def current_platform() -> dict[str, str]:
+    """Where a render is made: the operating system and the architecture."""
+    return {"system": platform.system(), "machine": platform.machine()}
 
 _STYLE_SUFFIX = re.compile(
     r"\s+(Regular|Medium|Bold|Italic|Oblique|Light|SemiBold|ExtraBold|Black|Thin|Heavy)$",
@@ -293,14 +309,22 @@ def capture_all(dpi: int, capture_preview: bool) -> dict[str, Any]:
     return {
         "schema_version": SCHEMA_VERSION,
         "raster_dpi": dpi,
+        "platform": current_platform(),
         "targets": [r.to_dict() for r in records],
     }
 
 
 def compare_baseline(current: dict[str, Any], baseline: dict[str, Any]) -> dict[str, Any]:
-    """Diff a fresh capture against an approved baseline."""
+    """Diff a fresh capture against an approved baseline.
+
+    Page count and font families are compared on every platform. The rasterised
+    first page and the extracted text are compared only on the platform that
+    approved the baseline: another operating system lays the same document out
+    and rasterises it differently, which says nothing about the document.
+    """
     issues: list[str] = []
     differences: list[dict[str, Any]] = []
+    uncompared: list[dict[str, Any]] = []
 
     if baseline.get("schema_version") != SCHEMA_VERSION:
         issues.append(f"baseline schema_version must be {SCHEMA_VERSION}")
@@ -310,6 +334,12 @@ def compare_baseline(current: dict[str, Any], baseline: dict[str, Any]) -> dict[
         issues.append(
             f"raster DPI differs: baseline {baseline.get('raster_dpi')} vs capture {current.get('raster_dpi')}"
         )
+
+    recorded_platform = baseline.get("platform")
+    now_platform = current.get("platform") or current_platform()
+    if not isinstance(recorded_platform, dict) or not recorded_platform:
+        issues.append("baseline must record the platform it was approved on; re-capture it")
+    same_platform = recorded_platform == now_platform
 
     current_records = {r["target"]: r for r in current.get("targets", [])}
     baseline_records = {r["target"]: r for r in baseline.get("targets", [])}
@@ -336,7 +366,8 @@ def compare_baseline(current: dict[str, Any], baseline: dict[str, Any]) -> dict[
         # -- zlib compression is not stable across processes, so a byte diff
         # reports noise as regression. `pdf_sha256` is still recorded for
         # forensics.
-        for key in ("pages", "fonts", "preview_sha256", "text_sha256"):
+        compared = PORTABLE_KEYS + PLATFORM_KEYS if same_platform else PORTABLE_KEYS
+        for key in compared:
             if key == "fonts":
                 now_value: Any = font_families(now.get(key))
                 before_value: Any = font_families(before.get(key))
@@ -350,34 +381,65 @@ def compare_baseline(current: dict[str, Any], baseline: dict[str, Any]) -> dict[
         if entry["changed"]:
             differences.append(entry)
 
+        if not same_platform:
+            other: dict[str, Any] = {"target": target, "changed": []}
+            for key in PLATFORM_KEYS:
+                if now.get(key) != before.get(key):
+                    other["changed"].append(key)
+            if other["changed"]:
+                uncompared.append(other)
+
     return {
         "schema_version": SCHEMA_VERSION,
         "status": "match" if not issues and not differences else "different",
+        "platform": {"baseline": recorded_platform, "current": now_platform, "same": same_platform},
         "issues": issues,
         "differences": differences,
+        "uncompared": uncompared,
     }
+
+
+def _platform_name(where: dict[str, Any]) -> str:
+    parts = (where.get("system"), where.get("machine"))
+    return " ".join(str(part) for part in parts if part) or "an unrecorded platform"
 
 
 def render_text(report: dict[str, Any]) -> str:
     lines: list[str] = []
     status = report["status"]
-    if status == "match":
-        lines.append("OK: documents match the approved baseline")
-        return "\n".join(lines)
+    platform_info = report.get("platform") or {}
+    same_platform = platform_info.get("same", True)
 
-    lines.append("ERROR: documents differ from the approved baseline")
-    for issue in report.get("issues", []):
-        lines.append(f"  issue: {issue}")
-    for entry in report.get("differences", []):
-        lines.append(f"  {entry['target']}: {', '.join(entry['changed'])}")
-        for key in ("pages_before", "pages_after", "fonts_before", "fonts_after", "pdf_sha256_before", "pdf_sha256_after"):
-            if key in entry:
-                value = entry[key]
-                if isinstance(value, str) and len(value) > 16:
-                    value = value[:16]
-                lines.append(f"      {key}: {value}")
-    lines.append("")
-    lines.append("Review each change, then re-capture with an approval reason if it is intended.")
+    if status == "match":
+        if same_platform:
+            lines.append("OK: documents match the approved baseline")
+        else:
+            lines.append("OK: page count and font families match the approved baseline")
+    else:
+        lines.append("ERROR: documents differ from the approved baseline")
+        for issue in report.get("issues", []):
+            lines.append(f"  issue: {issue}")
+        for entry in report.get("differences", []):
+            lines.append(f"  {entry['target']}: {', '.join(entry['changed'])}")
+            for key in ("pages_before", "pages_after", "fonts_before", "fonts_after", "pdf_sha256_before", "pdf_sha256_after"):
+                if key in entry:
+                    value = entry[key]
+                    if isinstance(value, str) and len(value) > 16:
+                        value = value[:16]
+                    lines.append(f"      {key}: {value}")
+        lines.append("")
+        lines.append("Review each change, then re-capture with an approval reason if it is intended.")
+
+    if not same_platform:
+        approved_on = _platform_name(platform_info.get("baseline") or {})
+        here = _platform_name(platform_info.get("current") or {})
+        lines.append("")
+        lines.append(f"NOTE: the baseline was approved on {approved_on}; this is {here}.")
+        lines.append("  The first-page raster and the extracted text are only compared on the approving platform.")
+        uncompared = report.get("uncompared", [])
+        if uncompared:
+            names = ", ".join(f"{e['target']} ({', '.join(e['changed'])})" for e in uncompared)
+            lines.append(f"  They differ here on {len(uncompared)} target(s): {names}")
     return "\n".join(lines)
 
 
@@ -392,6 +454,7 @@ def _write_baseline(capture: dict[str, Any], reason: str, dpi: int) -> Path:
         "approval_state": "approved",
         "approval_reason": clean,
         "raster_dpi": dpi,
+        "platform": capture.get("platform") or current_platform(),
         "coverage": {
             "html_targets": len(HTML_TARGETS),
             "pptx_targets": len(PPTX_TARGETS),

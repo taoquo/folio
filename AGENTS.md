@@ -123,6 +123,8 @@ python3 scripts/build_literal_ledger.py      # record what a template literal me
 python3 scripts/spacing_probe.py compare --genre one-pager   # rendered spacing vs the model
 ```
 
+The document baseline records the platform that approved it: `document_baseline.py compare` checks page count and font families everywhere, and the first-page raster and extracted text only on that platform.
+
 Web reading-page checks. The scenario is a static page, so its gate needs no browser:
 
 ```bash

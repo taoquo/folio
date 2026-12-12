@@ -3,6 +3,10 @@
   "approval_state": "approved",
   "approval_reason": "P0 font fix: letter-en ① ② and resume-en ★ now set in the bundled LXGW WenKai instead of macOS Hiragino Mincho ProN, and the equity-report chart labels in the bundled Source Serif 4 instead of macOS Charter, so a build no longer depends on host fonts.",
   "raster_dpi": 160,
+  "platform": {
+    "system": "Darwin",
+    "machine": "arm64"
+  },
   "coverage": {
     "html_targets": 14,
     "pptx_targets": 2,
@@ -130,8 +134,8 @@
       "source": "one-pager-en.html",
       "kind": "pdf",
       "pages": 1,
-      "pdf_sha256": "8dc1d14c8735bbd0c0aef552f832d49359ca16a66df8762f6875df3b3ecbc863",
-      "pdf_bytes": 141296,
+      "pdf_sha256": "86c2d5363350d4d9a1557719232ac0cfa44a1376e02591fd8d8f47bd241f99f8",
+      "pdf_bytes": 141298,
       "fonts": [
         "ABIFDJ+Source-Serif-4-Medium",
         "APXJPG+Source-Serif-4,",
@@ -165,8 +169,8 @@
       "source": "letter-en.html",
       "kind": "pdf",
       "pages": 1,
-      "pdf_sha256": "a32986265e68826ae169c9d042f1b1845c479eaa1a14db73c1ddc19cfe5a1c47",
-      "pdf_bytes": 72492,
+      "pdf_sha256": "a006520c899fd28fa278a9befa5f7f7d2beb85cb2d7005d6fb4e3e4745f60dfe",
+      "pdf_bytes": 72493,
       "fonts": [
         "AEQGOU+Source-Serif-4,",
         "APXJPG+Source-Serif-4,",
@@ -199,8 +203,8 @@
       "source": "long-doc-en.html",
       "kind": "pdf",
       "pages": 7,
-      "pdf_sha256": "9856f853db9d467e5064c396442ca648150ddaa45f06f9be86c98ffff9dd70e3",
-      "pdf_bytes": 304969,
+      "pdf_sha256": "482a7642716a72f2bec7207c593dd0336f30c48fc66fd62d16da36f8d03db187",
+      "pdf_bytes": 304972,
       "fonts": [
         "ABIFDJ+Source-Serif-4-Medium",
         "AEQGOU+Source-Serif-4,",
@@ -241,8 +245,8 @@
       "source": "portfolio-en.html",
       "kind": "pdf",
       "pages": 6,
-      "pdf_sha256": "c7352d60a10e6a8324f4d5a4db6dcdce71cb035b27027d1d09962b34b2d60d8e",
-      "pdf_bytes": 191431,
+      "pdf_sha256": "57ae4ea4b61bef2ec9e463b48c227d34e3bf14666d84f7b1afb10d922eb606aa",
+      "pdf_bytes": 191427,
       "fonts": [
         "AEQGOU+Source-Serif-4,",
         "ANMTLV+Source-Serif-4-Medium",
@@ -281,8 +285,8 @@
       "source": "resume-en.html",
       "kind": "pdf",
       "pages": 2,
-      "pdf_sha256": "e997cfe3ab542a860073ec58ae2c3024d5b1c3d188bd85703348864f58466c9b",
-      "pdf_bytes": 431651,
+      "pdf_sha256": "0418300b92b6dca7bbf85a096a0577f9ab705423afd33372680000008900ee5b",
+      "pdf_bytes": 431635,
       "fonts": [
         "BNGNVZ+Source-Serif-4,",
         "CJNLRQ+Source-Serif-4-Medium",
@@ -317,7 +321,7 @@
       "source": "equity-report.html",
       "kind": "pdf",
       "pages": 3,
-      "pdf_sha256": "c2d14a5f8988dc37841e7dea1315877853a9bd5bb6b47a50c20eb88f6c40732a",
+      "pdf_sha256": "16a98009aeb4771810736111453e66bf2ed6526f083a25d441ea2e2a374d75a1",
       "pdf_bytes": 181353,
       "fonts": [
         "GULCQG+LXGW-WenKai-Medium",
@@ -342,8 +346,8 @@
       "source": "equity-report-en.html",
       "kind": "pdf",
       "pages": 3,
-      "pdf_sha256": "5ff86646d5ce78b6cfafe61a142084c60e95b6ccff408c17030a394155a1981a",
-      "pdf_bytes": 180167,
+      "pdf_sha256": "3b22e25796bcd03b7d4018f7830b1fd4260a2bde68fbd5fa7cf18117cd9e03c1",
+      "pdf_bytes": 180173,
       "fonts": [
         "AEQGOU+Source-Serif-4,",
         "BDSDKE+Source-Serif-4-Medium",
@@ -404,7 +408,7 @@
       "source": "changelog-en.html",
       "kind": "pdf",
       "pages": 1,
-      "pdf_sha256": "8772ee809f534bb555f59c300ada96081777a8cc13caff62c978aca91aa057be",
+      "pdf_sha256": "50eea42162575b3db58eeb358d09a0ced4603fe505d8b765eab775939e748d25",
       "pdf_bytes": 77336,
       "fonts": [
         "APXJPG+Source-Serif-4,",
@@ -435,7 +439,7 @@
       "source": "slides.py",
       "kind": "pptx",
       "pages": 9,
-      "pdf_sha256": "2dced87024fe7683462964f1bb6c3ecbd69e96af44833e66e298d33d56d0e73f",
+      "pdf_sha256": "cffa2510b69905a80b05f50c86c7f324b9c0c32992132be377dfbe11d214e61c",
       "pdf_bytes": 40309,
       "fonts": [],
       "metadata": {},
@@ -450,7 +454,7 @@
       "source": "slides-en.py",
       "kind": "pptx",
       "pages": 9,
-      "pdf_sha256": "a753b3a0956d0067913b43e21fcd4839ff77da495c62a2554815ba03409f9eeb",
+      "pdf_sha256": "a707f2dbb1089018c2b11b320aefd6e0ba0f1fa2a10b568382119f51fd7dab00",
       "pdf_bytes": 39996,
       "fonts": [],
       "metadata": {},

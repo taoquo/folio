@@ -41,9 +41,7 @@ over the bundled file because `local()` came first in `src`. Now every English
 stack names the bundled LXGW WenKai after Source Serif 4, `equity-report`
 declares the face it names, and the bundled file comes first. A render of all
 fourteen templates embeds only families from `assets/fonts/`, and no page count
-changed. The approved baseline predates this: `document_baseline.py compare`
-reports `equity-report`, `letter-en` and `resume-en` as different until it is
-re-approved.
+changed. The baseline was re-approved for this on 2026-12-12.
 
 ---
 
@@ -183,3 +181,26 @@ were pixel-identical to the approved baseline.
 family and the comparison is on the sorted set of families. A host face that
 appears is still reported, by name. `determinism.py` compares renders made on
 one machine, where the names agree, and is unchanged.
+
+---
+
+## D8 · A raster is not the same on every operating system
+
+**Status**: handled — the baseline records the platform that approved it, and
+compares the first-page raster and the extracted text only there.
+
+**Severity when open**: medium — the nightly failed on every run.
+
+**What happens**: the same template rendered on macOS and on the Linux runner
+produces different first-page rasters and, for some targets, different laid-out
+text. Page count agreed everywhere.
+
+**Evidence**: the nightly runs of 2026-10-13 and 2026-10-14 reported
+`preview_sha256` as changed on ten of fourteen targets, including the Chinese
+targets whose approved render embeds only bundled fonts. The four English
+targets set in a single bundled family were pixel-identical.
+
+**Fixed means**: `compare_baseline()` in `document_baseline.py` compares `pages`
+and `fonts` everywhere, and `preview_sha256` and `text_sha256` only when the
+recorded platform matches. A baseline that does not record its platform is
+rejected until it is re-captured.

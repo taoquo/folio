@@ -69,7 +69,7 @@ jobs:
           python scripts/shadow.py compare \
             --format json --output dist/reports/shadow.json --keep dist/shadow
 
-      - name: Confirm the approved visual baseline still holds
+      - name: Confirm the approved document baseline still holds
         run: python scripts/document_baseline.py compare --report dist/reports/baseline.json
 
       - name: Report pagination quality for every document type
