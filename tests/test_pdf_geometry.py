@@ -11,7 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase, skipUnless
+from unittest import TestCase, mock, skipUnless
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -268,6 +268,104 @@ class AgreementTests(TestCase):
         clipped = [_word("Three", 62.25, 68.25, 90.23, 81.54)]
         moved = [_word("Three", 362.25, 68.25, 390.23, 81.54)]
         self.assertFalse(pg._agrees(clipped, moved, self.WIDTH, self.HEIGHT))
+
+
+class ShowsTextTests(TestCase):
+    """Whether a page puts text on the paper is read from its content streams."""
+
+    @staticmethod
+    def _operations(data: bytes):
+        from pypdf.generic import ContentStream
+
+        stream = ContentStream(None, None)
+        stream.set_data(data)
+        return stream.operations
+
+    def test_a_string_shown_with_Tj_is_text(self) -> None:
+        self.assertTrue(pg._shows_text(self._operations(b"BT /F1 12 Tf (Three days) Tj ET")))
+
+    def test_a_string_shown_with_TJ_is_text(self) -> None:
+        self.assertTrue(pg._shows_text(self._operations(b"BT /F1 12 Tf [(Three) -20 (days)] TJ ET")))
+
+    def test_a_string_shown_with_a_quote_operator_is_text(self) -> None:
+        self.assertTrue(pg._shows_text(self._operations(b"BT /F1 12 Tf (Three days) ' ET")))
+
+    def test_an_empty_string_is_not_text(self) -> None:
+        self.assertFalse(pg._shows_text(self._operations(b"BT /F1 12 Tf () Tj ET")))
+        self.assertFalse(pg._shows_text(self._operations(b"BT /F1 12 Tf [() -20 ()] TJ ET")))
+
+    def test_the_letters_of_an_operator_inside_a_string_are_not_an_operator(self) -> None:
+        # A search for `Tj` in the bytes would call this text. The parser reads
+        # `(Tj)` as a string and `Q` as the operator, so nothing is shown.
+        self.assertFalse(pg._shows_text(self._operations(b"q (Tj) Q")))
+
+    def test_a_stream_that_draws_no_string_is_not_text(self) -> None:
+        self.assertFalse(pg._shows_text(self._operations(b"1 0 0 1 10 20 cm 0 0 100 50 re f")))
+
+    def test_text_drawn_through_a_form_is_text(self) -> None:
+        from pypdf import PdfReader, PdfWriter
+        from pypdf.generic import (
+            ArrayObject,
+            DecodedStreamObject,
+            DictionaryObject,
+            NameObject,
+            NumberObject,
+        )
+
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=595.28, height=841.89)
+        form = DecodedStreamObject()
+        form.set_data(b"BT /F1 12 Tf (Hello) Tj ET")
+        form[NameObject("/Type")] = NameObject("/XObject")
+        form[NameObject("/Subtype")] = NameObject("/Form")
+        form[NameObject("/BBox")] = ArrayObject(
+            [NumberObject(0), NumberObject(0), NumberObject(200), NumberObject(50)]
+        )
+        page[NameObject("/Resources")] = DictionaryObject({
+            NameObject("/XObject"): DictionaryObject({
+                NameObject("/Fm1"): writer._add_object(form),
+            }),
+        })
+        content = DecodedStreamObject()
+        content.set_data(b"q /Fm1 Do Q")
+        page[NameObject("/Contents")] = writer._add_object(content)
+
+        with TemporaryDirectory() as raw:
+            pdf = Path(raw) / "form.pdf"
+            with pdf.open("wb") as handle:
+                writer.write(handle)
+            reader = PdfReader(str(pdf))
+        self.assertTrue(pg._page_shows_text(reader.pages[0], reader))
+
+
+@NEEDS_POPPLER
+class UnreadableTextTests(TestCase):
+    """A page that puts text on the paper and yields no word is not a blank page.
+
+    A reader that answers with nothing -- a stub on the path, or a font Poppler
+    cannot map -- leaves the gate with no words to measure, and a page with no
+    words has no defect. So the gate asks the page whether it draws text, and
+    treats the difference as a failure to read rather than as a clean page.
+    """
+
+    NOTHING = ([[]], [(595.28, 841.89)])
+
+    def _measure_with_a_reader_that_returns_nothing(self, body: str):
+        with TemporaryDirectory() as raw:
+            pdf = _pdf(Path(raw) / "page.pdf", body)
+            with mock.patch.object(pg, "words_by_page", return_value=self.NOTHING):
+                return pg.measure(pdf)
+
+    def test_a_text_page_read_as_empty_does_not_pass(self) -> None:
+        report = self._measure_with_a_reader_that_returns_nothing("<p>Three days to half a day.</p>")
+        self.assertFalse(report.ok)
+        self.assertIn("no word was read", report.error or "")
+
+    def test_a_page_that_draws_no_text_is_still_a_page_without_text(self) -> None:
+        report = self._measure_with_a_reader_that_returns_nothing("<div style='height:200pt'></div>")
+        self.assertIsNone(report.error)
+        self.assertTrue(report.ok)
+        self.assertEqual([None], report.ink)
 
 
 @NEEDS_POPPLER

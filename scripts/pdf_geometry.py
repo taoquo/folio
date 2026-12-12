@@ -19,6 +19,9 @@ sizes, and once from a copy whose page boxes reach past every edge. Without
 the second reading a column of a table too wide for the paper is not measured
 at all -- it is simply absent, and the page is reported clean.
 
+A page that puts text on the paper and yields no word is not a page without
+text but a page this gate could not read, and it is refused rather than passed.
+
 Only text is measured. A rule, an image or a diagram that leaves the page is
 not seen here, and a page whose words are all inside the page is not thereby
 a well-composed page.
@@ -323,6 +326,69 @@ def _same_size(first: tuple[float, float], second: tuple[float, float]) -> bool:
     return all(abs(a - b) <= 0.01 for a, b in zip(first, second, strict=True))
 
 
+def _has_text(value: Any) -> bool:
+    if isinstance(value, (bytes, bytearray)):
+        return bool(bytes(value).strip())
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _shows_text(operations: Any) -> bool:
+    """Whether parsed content-stream operations put any text on the page.
+
+    A string that happens to contain the letters of an operator is not one, so
+    the operations are read as the parser cut them rather than searched.
+    """
+    for operands, operator in operations:
+        if operator == b"Tj" and operands and _has_text(operands[0]):
+            return True
+        if operator == b"TJ" and operands:
+            # An array of strings with the kerning between them.
+            if any(_has_text(part) for part in operands[0] if not isinstance(part, (int, float))):
+                return True
+        if operator in (b"'", b'"') and operands and _has_text(operands[-1]):
+            return True
+    return False
+
+
+def _forms_show_text(owner: Any, reader: Any, depth: int, seen: set[int]) -> bool:
+    from pypdf.generic import ContentStream
+
+    if depth >= 8:  # forms may nest, and a cycle is not a tree
+        return False
+    resources = owner.get("/Resources")
+    xobjects = resources.get("/XObject") if resources is not None else None
+    for reference in (xobjects or {}).values():
+        form = reference.get_object() if hasattr(reference, "get_object") else reference
+        if form.get("/Subtype") != "/Form" or id(form) in seen:
+            continue
+        seen.add(id(form))
+        if _shows_text(ContentStream(form, reader).operations):
+            return True
+        if _forms_show_text(form, reader, depth + 1, seen):
+            return True
+    return False
+
+
+def _page_shows_text(page: Any, reader: Any) -> bool:
+    """Whether a page puts text on the paper, read from its content streams.
+
+    Poppler reads its words from the same streams, so this is what the page
+    was given to read. Text drawn through a form counts, because a page may
+    put all of its text in one.
+    """
+    stream = page.get_contents()
+    if stream is not None and _shows_text(stream.operations):
+        return True
+    return _forms_show_text(page, reader, 0, set())
+
+
+def _shows_text_by_page(pdf: Path) -> list[bool]:
+    from pypdf import PdfReader
+
+    reader = PdfReader(str(pdf))
+    return [_page_shows_text(page, reader) for page in reader.pages]
+
+
 def measure(pdf: Path) -> GeometryReport:
     """Measure one built PDF. A PDF that cannot be read does not pass."""
     report = GeometryReport(path=str(pdf))
@@ -336,6 +402,7 @@ def measure(pdf: Path) -> GeometryReport:
         report.error = "the widened copy does not have the same pages"
         return report
 
+    shows: list[bool] | None = None
     for index, (inside, words, (width, height), box, seen) in enumerate(
         zip(clipped, pages, sizes, boxes, reported, strict=True), 1
     ):
@@ -354,6 +421,14 @@ def measure(pdf: Path) -> GeometryReport:
         report.words += len(words)
         report.page_sizes.append((width, height))
         if not words:
+            # A page that puts text on the paper and yields no word is a page
+            # the gate could not read, not a page without text. A reader that
+            # answers with nothing would otherwise make every page clean.
+            if shows is None:
+                shows = _shows_text_by_page(pdf)
+            if shows[index - 1]:
+                report.error = f"page {index}: text is drawn on it but no word was read from it"
+                return report
             report.ink.append(None)
             continue
         report.ink.append((

@@ -449,13 +449,15 @@
     </div>
     <div class="diagram-col">
       <!-- Context: flat vs layered accuracy comparison -->
-      <svg viewBox="0 0 280 230" xmlns="http://www.w3.org/2000/svg">
+      <svg viewBox="-12 0 292 230" xmlns="http://www.w3.org/2000/svg">
         <!-- Background -->
-        <rect width="280" height="230" fill="#F6F0EA"/>
+        <rect x="-12" width="292" height="230" fill="#F6F0EA"/>
         <!-- Title -->
         <text x="140" y="18" text-anchor="middle" font-size="8.5" fill="#756A63" font-family="'JetBrains Mono', monospace" letter-spacing="1.5">LOADING STRATEGY vs ACCURACY</text>
-        <!-- Y axis label -->
-        <text x="14" y="130" text-anchor="middle" font-size="8" fill="#5A4A43" font-family="'Source Serif 4',Charter,Georgia,serif" transform="rotate(-90 14 130)">Accuracy</text>
+        <!-- Y axis label. A tick label is about 17 units wide and ends at x=26, so it
+             starts near x=9 and a label on the baseline x=14 prints across it. The
+             viewBox is opened 12 units to the left so the label can sit clear. -->
+        <text x="2" y="130" text-anchor="middle" font-size="8" fill="#5A4A43" font-family="'Source Serif 4',Charter,Georgia,serif" transform="rotate(-90 2 130)">Accuracy</text>
         <!-- Y axis line -->
         <line x1="36" y1="30" x2="36" y2="180" stroke="#5A4A43" stroke-width="0.8"/>
         <!-- Y axis ticks -->

@@ -381,8 +381,20 @@ def build_from_ir(
             error=f"validation failed: {report.errors[0].code}",
         )
 
-    template_path = _template_for({"genre": document_genre, "language": document_language})
-    if template_path is None or not template_path.is_file():
+    if not document_genre:
+        # An IR file carries no genre of its own, so the template is chosen by
+        # the caller. Say which argument is missing instead of raising from the
+        # lookup, which reached the terminal as a traceback.
+        return BuildOutcome(
+            document_id=document.id, path=str(output), pipeline="ir", primary="ir",
+            error="the IR names no genre; pass --genre to choose the template it is rendered with",
+        )
+
+    try:
+        template_path = _template_for({"genre": document_genre, "language": document_language})
+    except FileNotFoundError:
+        template_path = None
+    if template_path is None:
         return BuildOutcome(
             document_id=document.id, path=str(output), pipeline="ir", primary="ir",
             error=f"no template for genre {document_genre!r}",

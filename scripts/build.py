@@ -10,7 +10,7 @@ Usage:
     python3 scripts/build.py --check-index        # check homepage miniature parity (EN vs ZH)
     python3 scripts/build.py --doctor             # check local PDF/PPTX/diagram dependencies
     python3 scripts/build.py --verify             # build all + page count + font checks
-    python3 scripts/build.py --verify resume-en   # single target full verification
+    python3 scripts/build.py --verify resume-en   # one target: page count and fonts, nothing written
     python3 scripts/build.py --check-placeholders           # scan every published artifact (HTML, built PDFs)
     python3 scripts/build.py --check-placeholders path/to/doc.html
     python3 scripts/build.py --check-orphans      # scan example PDFs for orphan text
@@ -366,6 +366,38 @@ def geometry_ok(name: str, pdf: Path) -> bool:
     return True
 
 
+class Publication:
+    """An artifact on its way to being published.
+
+    A build that is refused before it renders leaves nothing behind. One that is
+    refused after it renders has to do the same, or the workspace is left
+    holding a file that looks like a successful build. So the files are written
+    to a staging directory beside their destination and moved there only when
+    every gate has passed. A build that fails a gate, or raises, leaves what
+    was published before exactly as it was.
+    """
+
+    def __init__(self, *targets: Path) -> None:
+        self.targets = targets
+        self.staging = Path(tempfile.mkdtemp(prefix=".folio-staging-", dir=targets[0].parent))
+
+    def path(self, target: Path) -> Path:
+        """Where to write `target` until the build has passed its gates."""
+        return self.staging / target.name
+
+    def publish(self) -> None:
+        for target in self.targets:
+            staged = self.staging / target.name
+            if staged.exists():
+                staged.replace(target)
+
+    def __enter__(self) -> Publication:
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        shutil.rmtree(self.staging, ignore_errors=True)
+
+
 SHOWCASE_DIR = ROOT / "references" / "fixtures" / "document" / "showcase"
 
 
@@ -383,40 +415,46 @@ def build_document_example(name: str, min_pages: int, max_pages: int) -> bool:
 
     EXAMPLES.mkdir(parents=True, exist_ok=True)
     out = EXAMPLES / f"{name}.pdf"
+    # The document build writes its manifest beside the PDF, so the two are
+    # published together.
+    manifest = out.with_suffix(out.suffix + ".manifest.json")
 
-    try:
-        fixture = _corpus.load_fixture(fixture_path)
-        outcome = _document_build.build(fixture, out)
-    except Exception as exc:
-        print(f"ERROR: {name}: build failed ({exc})")
-        return False
+    with Publication(out, manifest) as publication:
+        pending = publication.path(out)
+        try:
+            fixture = _corpus.load_fixture(fixture_path)
+            outcome = _document_build.build(fixture, pending)
+        except Exception as exc:
+            print(f"ERROR: {name}: build failed ({exc})")
+            return False
 
-    if outcome.error:
-        print(f"ERROR: {name}: {outcome.error}")
-        return False
+        if outcome.error:
+            print(f"ERROR: {name}: {outcome.error}")
+            return False
 
-    author = infer_author()
-    set_pdf_metadata(out, author=author)
+        author = infer_author()
+        set_pdf_metadata(pending, author=author)
 
-    from pypdf import PdfReader
+        from pypdf import PdfReader
 
-    n = len(PdfReader(str(out)).pages)
-    issue = page_count_issue(name, n, min_pages, max_pages)
-    if issue:
-        print(f"ERROR: {name}: {issue}")
-        return False
+        n = len(PdfReader(str(pending)).pages)
+        issue = page_count_issue(name, n, min_pages, max_pages)
+        if issue:
+            print(f"ERROR: {name}: {issue}")
+            return False
 
-    if not geometry_ok(name, out):
-        return False
+        if not geometry_ok(name, pending):
+            return False
 
-    try:
-        residue = placeholder_hits(out)
-    except RuntimeError as exc:
-        print(f"ERROR: {name}: cannot read the built PDF ({exc})")
-        return False
-    if residue:
-        print(f"ERROR: {name}: the PDF prints unfilled placeholder(s): {', '.join(residue)}")
-        return False
+        try:
+            residue = placeholder_hits(pending)
+        except RuntimeError as exc:
+            print(f"ERROR: {name}: cannot read the built PDF ({exc})")
+            return False
+        if residue:
+            print(f"ERROR: {name}: the PDF prints unfilled placeholder(s): {', '.join(residue)}")
+            return False
+        publication.publish()
     print(f"OK: {name}: {n} pages (from the IR, {outcome.filled} slot(s) filled)")
     return True
 
@@ -436,36 +474,39 @@ def build_html(name: str, source: str, min_pages: int, max_pages: int,
     EXAMPLES.mkdir(parents=True, exist_ok=True)
     out = EXAMPLES / f"{name}.pdf"
 
-    # weasyprint resolves @font-face relative to CWD. Run from the source dir
-    # so fonts placed next to the HTML are found.
-    try:
-        if src_dir == DIAGRAMS:
-            from drawing.output import apply_html_output_profile
+    with Publication(out) as publication:
+        pending = publication.path(out)
+        # weasyprint resolves @font-face relative to CWD. Run from the source dir
+        # so fonts placed next to the HTML are found.
+        try:
+            if src_dir == DIAGRAMS:
+                from drawing.output import apply_html_output_profile
 
-            source_html = apply_html_output_profile(src.read_text(encoding="utf-8"), "page-preview")
-            # A diagram belongs to no document type, so it takes the default
-            # theme; the block carries the same alias names the template reads,
-            # which is what makes one palette edit reach a diagram too.
-            source_html = _inject_theme_colours(source_html)
-            render_html_to_pdf(source_html, src.parent, out)
-        else:
-            render_html_to_pdf(src, src.parent, out)
-    except Exception as exc:
-        print(f"ERROR: {name}: render failed ({exc})")
-        return False
+                source_html = apply_html_output_profile(src.read_text(encoding="utf-8"), "page-preview")
+                # A diagram belongs to no document type, so it takes the default
+                # theme; the block carries the same alias names the template reads,
+                # which is what makes one palette edit reach a diagram too.
+                source_html = _inject_theme_colours(source_html)
+                render_html_to_pdf(source_html, src.parent, pending)
+            else:
+                render_html_to_pdf(src, src.parent, pending)
+        except Exception as exc:
+            print(f"ERROR: {name}: render failed ({exc})")
+            return False
 
-    # Set PDF metadata (only replaces placeholders, preserves filled values)
-    author = infer_author()
-    set_pdf_metadata(out, author=author)
+        # Set PDF metadata (only replaces placeholders, preserves filled values)
+        author = infer_author()
+        set_pdf_metadata(pending, author=author)
 
-    n = len(PdfReader(str(out)).pages)
-    issue = page_count_issue(name, n, min_pages, max_pages)
-    if issue:
-        print(f"ERROR: {name}: {issue}")
-        return False
+        n = len(PdfReader(str(pending)).pages)
+        issue = page_count_issue(name, n, min_pages, max_pages)
+        if issue:
+            print(f"ERROR: {name}: {issue}")
+            return False
 
-    if not geometry_ok(name, out):
-        return False
+        if not geometry_ok(name, pending):
+            return False
+        publication.publish()
     print(f"OK: {name}: {n} pages")
     return True
 
@@ -519,10 +560,13 @@ def build_host_integration(name: str) -> bool:
         source = Path(product["path"])
         if product["kind"] == "pptx":
             target = EXAMPLES / f"{name}.pptx"
-            target.write_bytes(source.read_bytes())
-            count = _pptx_slide_count(target)
-            if count != int(product["slides"]):
-                raise ValueError(f"slide count {count} does not match {product['slides']}")
+            with Publication(target) as publication:
+                pending = publication.path(target)
+                pending.write_bytes(source.read_bytes())
+                count = _pptx_slide_count(pending)
+                if count != int(product["slides"]):
+                    raise ValueError(f"slide count {count} does not match {product['slides']}")
+                publication.publish()
             print(f"OK: {name}: {count} slides")
             return True
 
@@ -530,20 +574,23 @@ def build_host_integration(name: str) -> bool:
         if dep_error:
             raise RuntimeError(dep_error)
         target = EXAMPLES / f"{name}.pdf"
-        render_html_to_pdf(source, source.parent, target)
-        reader = PdfReader(str(target))
-        minimum, maximum = product["pages"]
-        issue = page_count_issue(name, len(reader.pages), minimum, maximum)
-        if issue:
-            raise ValueError(issue)
-        expected = (612.0, 792.0) if product["host"] == "letter-portrait" else (595.28, 841.89)
-        for page in reader.pages:
-            actual = (float(page.mediabox.width), float(page.mediabox.height))
-            if any(abs(left - right) > 1 for left, right in zip(actual, expected)):
-                raise ValueError(f"page size {actual} does not match {expected}")
-        if not geometry_ok(name, target):
-            return False
-        set_pdf_metadata(target, infer_author())
+        with Publication(target) as publication:
+            pending = publication.path(target)
+            render_html_to_pdf(source, source.parent, pending)
+            reader = PdfReader(str(pending))
+            minimum, maximum = product["pages"]
+            issue = page_count_issue(name, len(reader.pages), minimum, maximum)
+            if issue:
+                raise ValueError(issue)
+            expected = (612.0, 792.0) if product["host"] == "letter-portrait" else (595.28, 841.89)
+            for page in reader.pages:
+                actual = (float(page.mediabox.width), float(page.mediabox.height))
+                if any(abs(left - right) > 1 for left, right in zip(actual, expected)):
+                    raise ValueError(f"page size {actual} does not match {expected}")
+            if not geometry_ok(name, pending):
+                return False
+            set_pdf_metadata(pending, infer_author())
+            publication.publish()
         print(f"OK: {name}: {len(reader.pages)} pages")
         return True
     except Exception as exc:
@@ -582,12 +629,17 @@ def build_diagram_artifact(name: str, *, refresh_showcase: bool = True) -> bool:
         png_path = GENERATED_DIAGRAM_PNG / config["png"]
         pdf_path = GENERATED_DIAGRAM_PDF / config["pdf"]
 
-        svg_path.write_text(svg, encoding="utf-8")
-        export_pdf, export_png = _load_diagram_exporters()
-        export_png(svg_path, png_path)
-        export_pdf(svg_path, pdf_path, spec.title)
-        if not geometry_ok(name, pdf_path):
-            return False
+        with Publication(svg_path, png_path, pdf_path) as publication:
+            staged_svg = publication.path(svg_path)
+            staged_png = publication.path(png_path)
+            staged_pdf = publication.path(pdf_path)
+            staged_svg.write_text(svg, encoding="utf-8")
+            export_pdf, export_png = _load_diagram_exporters()
+            export_png(staged_svg, staged_png)
+            export_pdf(staged_svg, staged_pdf, spec.title)
+            if not geometry_ok(name, staged_pdf):
+                return False
+            publication.publish()
         if refresh_showcase:
             _sync_diagram_showcase(config, png_path, pdf_path)
     except Exception as exc:
@@ -1437,6 +1489,12 @@ def verify_host_integration(name: str) -> list[str]:
 
 def verify_all(target: str | None = None) -> int:
     """Verify the build, without writing to the workspace.
+
+    What is checked is the page count and the fonts of what each target
+    renders. Geometry and unfilled slots are not, because a template render is
+    not a document: its slots are wider than the content that fills them, and a
+    slot past the page edge is not a word a reader loses. Those two are judged
+    on the finished document by the build.
 
     The status before the run is compared with the status after it. A
     difference means verification changed tracked files, which makes the result

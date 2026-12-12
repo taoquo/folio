@@ -10,6 +10,10 @@ colour work had retired.
 Each demo is an HTML source, rendered to PDF and captured to PNG. That is what
 this does, using the capture recipes the repository documents.
 
+A demo is a published artifact, so a rebuilt PDF passes the geometry gate
+before it replaces the one in `assets/demos/`. A demo that fails is left as it
+was and named in the report.
+
     python3 scripts/build_demos.py            # rebuild every demo that has a source
     python3 scripts/build_demos.py --check    # report which are behind, change nothing
     python3 scripts/build_demos.py --only demo-tesla
@@ -27,6 +31,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMOS = ROOT / "assets" / "demos"
@@ -65,11 +70,45 @@ def sources() -> list[Path]:
     return sorted(DEMOS.glob("demo-*.html"))
 
 
-def document_pdf(genre: str) -> Path:
-    """Build a document example and return its PDF."""
-    subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py"), genre],
-                   cwd=ROOT, capture_output=True, env=_env())
-    return ROOT / "assets" / "examples" / f"{genre}.pdf"
+def document_pdf(genre: str) -> Path | None:
+    """Build a document example and return its PDF, or None when the build refused it.
+
+    The exit status is what says the example passed its gates. A refused build
+    leaves the previous example in place, so the file on its own cannot say
+    whether this build produced it.
+    """
+    result = subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py"), genre],
+                            cwd=ROOT, capture_output=True, env=_env())
+    pdf = ROOT / "assets" / "examples" / f"{genre}.pdf"
+    if result.returncode != 0 or not pdf.is_file():
+        sys.stdout.write(result.stdout.decode(errors="replace"))
+        return None
+    return pdf
+
+
+def geometry_issues(pdf: Path) -> list[str]:
+    """What the geometry gate finds in a demo's PDF.
+
+    A demo is a published artifact, so it is held to the gate every other built
+    PDF passes. This script used to render straight into `assets/demos/` and
+    measure none of them, which is how a demo came to carry text off the page
+    with nothing to notice it.
+    """
+    import pdf_geometry
+
+    if not pdf.is_file():
+        return ["no PDF"]
+    report = pdf_geometry.measure(pdf)
+    if report.error:
+        return [f"the PDF could not be measured ({report.error})"]
+    issues = [
+        f"p{defect.page} {defect.kind}: {defect.text[:32]!r} {defect.detail}"
+        for defect in report.defects[: pdf_geometry.LISTED_DEFECTS]
+    ]
+    rest = len(report.defects) - pdf_geometry.LISTED_DEFECTS
+    if rest > 0:
+        issues.append(f"... and {rest} more")
+    return issues
 
 
 def render_pdf(source: Path, out: Path) -> None:
@@ -149,25 +188,29 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     chosen = [p for p in sources() if args.only is None or p.stem == args.only]
-    if not chosen:
+    # Six demos are built from a fixture and have no HTML of their own, so a
+    # stem that names one of them is not a missing source.
+    if not chosen and args.only not in FROM_GENRE:
         print(f"ERROR: no demo source matches {args.only!r}")
         return 1
 
     stale: list[str] = []
+    refused = 0
 
     # The genre-backed demos first: they have no HTML, only a fixture.
     for stem, genre in sorted(FROM_GENRE.items()):
         if args.only is not None and stem != args.only:
             continue
         pdf = document_pdf(genre)
-        if not pdf.is_file():
-            print(f"ERROR: {stem}: {genre} did not build")
+        if pdf is None:
+            print(f"ERROR: {stem}: {genre} did not pass its gates, so the demo was left as it was")
             return 1
         target_pdf, target_png = DEMOS / f"{stem}.pdf", DEMOS / f"{stem}.png"
         if args.check:
             found = retired_colours(target_png) if target_png.is_file() else {"artifact": 0}
             if found:
                 stale.append(f"{stem}: shows {', '.join(sorted(found))}")
+            stale.extend(f"{stem}: {issue}" for issue in geometry_issues(target_pdf))
             continue
         target_pdf.write_bytes(pdf.read_bytes())
         capture(target_pdf, target_png)
@@ -183,8 +226,21 @@ def main(argv: list[str]) -> int:
             found = retired_colours(png)
             if found:
                 stale.append(f"{source.stem}: shows {', '.join(sorted(found))}")
+            stale.extend(f"{source.stem}: {issue}" for issue in geometry_issues(pdf))
             continue
-        render_pdf(source, pdf)
+        # Rendered beside its destination and published only when the gate
+        # passes, so a demo that fails is left as it was rather than replaced.
+        with TemporaryDirectory() as raw:
+            pending = Path(raw) / pdf.name
+            render_pdf(source, pending)
+            issues = geometry_issues(pending)
+            if issues:
+                print(f"ERROR: {source.stem}: the demo was not rebuilt")
+                for issue in issues:
+                    print(f"    {issue}")
+                refused += 1
+                continue
+            pdf.write_bytes(pending.read_bytes())
         capture(pdf, png)
         print(f"  {source.stem}: rebuilt")
 
@@ -197,6 +253,9 @@ def main(argv: list[str]) -> int:
             print(f"\nERROR: {len(stale)} demo(s) behind")
             return 1
         print(f"\nOK: {len(chosen)} demo(s) current, {len(SOURCELESS)} with no source")
+    if refused:
+        print(f"\nERROR: {refused} demo(s) refused by the geometry gate")
+        return 1
     return 0
 
 

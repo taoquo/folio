@@ -735,6 +735,154 @@ class GeometryGateTests(TestCase):
         self.assertIn("could not be measured", buffer.getvalue())
 
 
+class PublicationTests(TestCase):
+    """A build publishes only what passed its gates.
+
+    A build refused after it rendered used to leave the PDF it had just written
+    where the next step reads published examples, so a file that had failed the
+    geometry gate was measured as though it were a good one.
+    """
+
+    CLEAN = "<html><body><p>Three days to half a day.</p></body></html>"
+    OVERFLOWING = (
+        "<html><body><p>Three days.</p>"
+        '<div style="position:absolute; left:480pt; top:100pt; white-space:nowrap; font:20pt serif">'
+        "OVERFLOWING</div></body></html>"
+    )
+
+    @staticmethod
+    def _html_source(tmp: Path, body: str) -> Path:
+        templates = tmp / "templates"
+        templates.mkdir()
+        (templates / "page.html").write_text(body, encoding="utf-8")
+        return templates
+
+    @skipUnless(shutil.which("pdftotext"), "the geometry gate reads a PDF with Poppler")
+    def test_a_page_that_overflows_is_not_published(self) -> None:
+        with TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            examples = tmp / "examples"
+            with mock.patch.object(build, "EXAMPLES", examples):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    ok = build.build_html("page", "page.html", 1, 1, src_dir=self._html_source(tmp, self.OVERFLOWING))
+            self.assertFalse(ok)
+            self.assertEqual([], list(examples.iterdir()), "nothing is left, staging included")
+
+    @skipUnless(shutil.which("pdftotext"), "the geometry gate reads a PDF with Poppler")
+    def test_a_page_that_passes_is_published(self) -> None:
+        with TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            examples = tmp / "examples"
+            with mock.patch.object(build, "EXAMPLES", examples):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    ok = build.build_html("page", "page.html", 1, 1, src_dir=self._html_source(tmp, self.CLEAN))
+            self.assertTrue(ok)
+            self.assertEqual(["page.pdf"], sorted(path.name for path in examples.iterdir()))
+
+    @skipUnless(shutil.which("pdftotext"), "the geometry gate reads a PDF with Poppler")
+    def test_a_refused_build_leaves_the_published_page_as_it_was(self) -> None:
+        with TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            examples = tmp / "examples"
+            examples.mkdir()
+            (examples / "page.pdf").write_bytes(b"previous")
+            with mock.patch.object(build, "EXAMPLES", examples):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    ok = build.build_html("page", "page.html", 1, 1, src_dir=self._html_source(tmp, self.OVERFLOWING))
+            self.assertFalse(ok)
+            self.assertEqual(b"previous", (examples / "page.pdf").read_bytes())
+            self.assertEqual(["page.pdf"], sorted(path.name for path in examples.iterdir()))
+
+    @skipUnless(shutil.which("pdftotext"), "the geometry gate reads a PDF with Poppler")
+    def test_a_host_document_that_fails_geometry_is_not_published(self) -> None:
+        with TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            source = tmp / "host.html"
+            source.write_text(self.OVERFLOWING, encoding="utf-8")
+            examples = tmp / "examples"
+            examples.mkdir()
+            (examples / "host-a4-chinese.pdf").write_bytes(b"previous")
+            product = {"path": str(source), "kind": "pdf", "pages": [1, 1], "host": "a4-portrait"}
+            with mock.patch.object(build, "_host_integration_sources", return_value={"host-a4-chinese": product}):
+                with mock.patch.object(build, "EXAMPLES", examples):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        ok = build.build_host_integration("host-a4-chinese")
+            self.assertFalse(ok)
+            self.assertEqual(b"previous", (examples / "host-a4-chinese.pdf").read_bytes())
+            self.assertEqual(["host-a4-chinese.pdf"], sorted(path.name for path in examples.iterdir()))
+
+    def test_a_document_example_that_fails_geometry_is_not_published(self) -> None:
+        published = build.EXAMPLES / "one-pager-en.pdf"
+        manifest = build.EXAMPLES / "one-pager-en.pdf.manifest.json"
+        before = published.read_bytes() if published.exists() else None
+        before_manifest = manifest.read_bytes() if manifest.exists() else None
+        with mock.patch.object(build, "geometry_ok", return_value=False):
+            with contextlib.redirect_stdout(io.StringIO()):
+                ok = build.build_document_example("one-pager-en", 1, 1)
+        self.assertFalse(ok)
+        self.assertEqual(before, published.read_bytes() if published.exists() else None)
+        self.assertEqual(before_manifest, manifest.read_bytes() if manifest.exists() else None)
+        self.assertEqual([], [p for p in build.EXAMPLES.iterdir() if p.name.startswith(".folio-staging-")])
+
+    def test_a_refused_diagram_artifact_publishes_nothing(self) -> None:
+        fake_spec = SimpleNamespace(title="Workflow Engine")
+        with TemporaryDirectory() as raw:
+            tmp_path = Path(raw)
+            svg_dir = tmp_path / "generated" / "svg"
+            png_dir = tmp_path / "generated" / "png"
+            pdf_dir = tmp_path / "generated" / "pdf"
+            demos_dir = tmp_path / "demos"
+            pdf_dir.mkdir(parents=True)
+            (pdf_dir / "workflow-engine-demo.pdf").write_bytes(b"previous")
+
+            def fake_export_png(_svg_path: Path, out_path: Path) -> None:
+                out_path.write_bytes(b"png")
+
+            def fake_export_pdf(_svg_path: Path, out_path: Path, _title: str) -> None:
+                out_path.write_bytes(b"pdf")
+
+            config = {
+                "text": "references/fixtures/workflow-engine-demo.txt",
+                "title": "Workflow Engine",
+                "svg": "workflow-engine-demo.svg",
+                "png": "workflow-engine-demo.png",
+                "pdf": "workflow-engine-demo.pdf",
+                "showcase": {
+                    "basename": "demo-workflow-engine",
+                    "eyebrow": "Architecture Demo",
+                    "heading": "Workflow Engine",
+                    "alt": "Workflow engine architecture",
+                    "caption": "A workflow orchestration case.",
+                },
+            }
+            with contextlib.ExitStack() as stack:
+                for attribute, value in (
+                    ("GENERATED_DIAGRAM_SVG", svg_dir),
+                    ("GENERATED_DIAGRAM_PNG", png_dir),
+                    ("GENERATED_DIAGRAM_PDF", pdf_dir),
+                    ("DEMOS", demos_dir),
+                ):
+                    stack.enter_context(mock.patch.object(build, attribute, value))
+                stack.enter_context(mock.patch.dict(
+                    build.DIAGRAM_ARTIFACT_TARGETS, {"artifact-demo": config}, clear=False
+                ))
+                stack.enter_context(mock.patch.object(build, "plan_architecture_from_text", return_value=fake_spec))
+                stack.enter_context(mock.patch.object(build, "render_diagram_svg", return_value="<svg/>"))
+                stack.enter_context(mock.patch.object(
+                    build, "_load_diagram_exporters", return_value=(fake_export_pdf, fake_export_png)
+                ))
+                stack.enter_context(mock.patch.object(build, "geometry_ok", return_value=False))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    ok = build.build_diagram_artifact("artifact-demo")
+
+            self.assertFalse(ok)
+            self.assertEqual(b"previous", (pdf_dir / "workflow-engine-demo.pdf").read_bytes())
+            self.assertEqual(["workflow-engine-demo.pdf"], sorted(path.name for path in pdf_dir.iterdir()))
+            self.assertEqual([], list(svg_dir.iterdir()))
+            self.assertEqual([], list(png_dir.iterdir()))
+            self.assertFalse(demos_dir.exists())
+
+
 class IndexParityTests(TestCase):
     MINI = (
         '<svg viewBox="0 0 280 160" xmlns="http://www.w3.org/2000/svg">'

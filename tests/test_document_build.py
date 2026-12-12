@@ -263,6 +263,45 @@ class PipelineAgreementTests(TestCase):
                     self.assertTrue(out.is_file())
 
 
+class IrBuildTests(TestCase):
+    """A document that already exists as IR is rendered, or refused in a sentence."""
+
+    IR = ROOT / "references" / "fixtures" / "document" / "ir" / "ir-figure.json"
+
+    def test_an_ir_without_a_genre_is_refused_with_the_argument_that_is_missing(self) -> None:
+        # An IR file carries no genre, so the caller names the template. The
+        # lookup used to raise, and the terminal got a traceback.
+        import tempfile
+
+        self.assertTrue(self.IR.is_file())
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out.pdf"
+            outcome = document_build.build_from_ir(self.IR, out)
+            self.assertFalse(out.exists())
+        self.assertIn("--genre", outcome.error or "")
+        self.assertEqual([], outcome.missing)
+
+    def test_the_command_line_reports_the_same_thing_without_a_traceback(self) -> None:
+        import contextlib
+        import io
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                code = document_build.main(["build", "--ir", str(self.IR), "--out", tmp])
+        self.assertEqual(1, code)
+        self.assertIn("--genre", printed.getvalue())
+        self.assertNotIn("Traceback", printed.getvalue())
+
+    def test_a_genre_with_no_template_is_refused_by_name(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            outcome = document_build.build_from_ir(self.IR, Path(tmp) / "out.pdf", genre="not-a-genre")
+        self.assertIn("not-a-genre", outcome.error or "")
+
+
 class ProjectionIntegrationTests(TestCase):
     """The projection reaches the page, and the switch turns it off.
 
