@@ -526,6 +526,47 @@ class PublishedCards(unittest.TestCase):
             with self.subTest(card=manifest.parent.name):
                 self.assertEqual(quote_card.check_published(manifest.parent), [])
 
+    def test_a_published_manifest_names_its_case_by_its_place_in_the_repository(self):
+        # An absolute path names the machine that built the card, so the gate
+        # passed only there and failed in every other checkout.
+        for manifest_path in sorted(quote_card.PUBLISHED.glob("*/manifest.json")):
+            with self.subTest(card=manifest_path.parent.name):
+                record = json.loads(manifest_path.read_text(encoding="utf-8"))["case"]
+                self.assertFalse(Path(record).is_absolute(), record)
+                self.assertTrue((quote_card.ROOT / record).is_file(), record)
+
+    def test_a_manifest_that_names_another_machine_is_reported(self):
+        manifest_path = sorted(quote_card.PUBLISHED.glob("*/manifest.json"))[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            card = Path(tmp) / manifest_path.parent.name
+            card.mkdir()
+            for name in ("card.pdf", "card.webp", "manifest.json"):
+                (card / name).write_bytes((manifest_path.parent / name).read_bytes())
+            manifest = json.loads((card / "manifest.json").read_text(encoding="utf-8"))
+            manifest["case"] = "/nonexistent/checkout/" + str(manifest["case"])
+            (card / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            issues = quote_card.check_published(card)
+        self.assertTrue(any(issue.startswith("Q-CASE-02") for issue in issues), issues)
+
+
+class CaseRecord(unittest.TestCase):
+    """A manifest names its case by its place in the repository."""
+
+    def test_a_case_in_the_repository_is_named_relative_to_it(self):
+        case = quote_card.FIXTURES / "true-places" / "card.yaml"
+        self.assertEqual("references/fixtures/quote/true-places/card.yaml",
+                         quote_card.case_record(case))
+
+    def test_a_record_already_relative_is_left_as_it_is(self):
+        record = "references/fixtures/quote/true-places/card.yaml"
+        self.assertEqual(record, quote_card.case_record(record))
+
+    def test_a_case_outside_the_repository_keeps_its_absolute_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            case = Path(tmp) / "card.yaml"
+            case.write_text("quote: 一句\nsource: 某人\n", encoding="utf-8")
+            self.assertEqual(str(case.resolve()), quote_card.case_record(case))
+
 
 class WebPreview(unittest.TestCase):
     """A card is drawn about 380 px wide on a page, so the site gets 720 px."""
@@ -615,6 +656,23 @@ class Publication(unittest.TestCase):
 
     def test_a_published_card_passes_its_gate_without_the_html(self):
         self.assertEqual(quote_card.check_published(self._published()), [])
+
+    def test_publishing_names_the_case_by_its_place_in_the_repository(self):
+        # A card built before the record was portable still publishes a
+        # manifest that any checkout can check.
+        built = self._built()
+        manifest = json.loads((built / "manifest.json").read_text(encoding="utf-8"))
+        case = quote_card.FIXTURES / "true-places" / "card.yaml"
+        manifest["case"] = str(case)
+        manifest["case_digest"] = hashlib.sha256(case.read_bytes()).hexdigest()
+        (built / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False),
+                                             encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            target = quote_card.publish(built, Path(tmp) / "true-places")
+            published = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual("references/fixtures/quote/true-places/card.yaml",
+                             published["case"])
+            self.assertEqual([], quote_card.check_published(target))
 
     def test_a_published_card_behind_its_case_fails(self):
         target = self._published()

@@ -219,6 +219,11 @@ digests, and compares the case digest with the case in this checkout. The
 suite runs it over every published card (`tests.test_quote_card`), so a case
 edited without republishing fails the fast gate rather than the site.
 
+A manifest names its case by its place in the repository
+(`references/fixtures/quote/<slug>/card.yaml`), never by an absolute path: a
+published record has to be checkable from any checkout, and one that named the
+machine it was built on passed its gate only there.
+
 ## Verification
 
 ```bash

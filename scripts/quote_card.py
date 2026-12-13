@@ -1019,6 +1019,23 @@ def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def case_record(case_path: str | Path) -> str:
+    """How a manifest names the case it was built from.
+
+    A case in the repository is named by its place in it, so the manifest can
+    be checked from any checkout. An absolute path names one machine: a
+    published manifest that recorded one passed its gate where it was built
+    and failed in every other checkout. A case outside the repository has no
+    place in it, so it keeps its absolute path.
+    """
+    path = Path(case_path)
+    resolved = (path if path.is_absolute() else ROOT / path).resolve()
+    try:
+        return resolved.relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(resolved)
+
+
 def _web_preview(png_path: Path, web_path: Path) -> tuple[int, int]:
     """The page at screen width, for the sites that show a card.
 
@@ -1183,7 +1200,7 @@ def build(case_path: str | Path, out_root: str | Path | None = None,
                  "min_px": MIN_SEAL_PX},
         "digests": {"html": _digest(html_path), "pdf": _digest(pdf_path),
                     "png": _digest(png_path), "webp": _digest(web_path)},
-        "case": case["_source"],
+        "case": case_record(case["_source"]),
         "case_digest": _digest(Path(case["_source"])),
     }
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
@@ -1314,6 +1331,8 @@ def _issues(out: Path, manifest: dict, html: str | None) -> list[str]:
         elif _digest(path) != expected:
             issues.append(f"Q-FILE-02: {path.name} does not match its recorded digest")
 
+    # A record is the case's place in the repository. An absolute path still
+    # resolves, which is how a case outside the repository is named.
     case_digest = manifest.get("case_digest")
     case_path = ROOT / str(manifest.get("case") or "")
     if not case_digest:
@@ -1343,6 +1362,8 @@ def publish(built_dir: str | Path, published_dir: str | Path) -> Path:
             raise ValueError(f"{built} has no {name}; build the card before publishing it")
     target.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((built / "manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("case"):
+        manifest["case"] = case_record(manifest["case"])
     for name in ("card.pdf", "card.webp"):
         (target / name).write_bytes((built / name).read_bytes())
     manifest["digests"] = {kind: manifest["digests"][kind] for kind in ("pdf", "webp")}

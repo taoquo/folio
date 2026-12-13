@@ -64,6 +64,6 @@
     "pdf": "05bebc367b5a0b2eaa9c316a7d6bcce26860a54e054849e3cefae2c4dffae693",
     "webp": "7f3ddd1986d8f82122f1f9779564b1af9c27a29621df0f0dd4e0b6003e778efe"
   },
-  "case": "/Users/shuke/WorkSpace/01Code/04Git2/folio/references/fixtures/quote/qianmen-liushui/card.yaml",
+  "case": "references/fixtures/quote/qianmen-liushui/card.yaml",
   "case_digest": "dd88a4b333815b16af73ea9e74b146d02c95fcd600320586da5ed37fdcc715c0"
 }

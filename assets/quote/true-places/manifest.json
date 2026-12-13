@@ -64,6 +64,6 @@
     "pdf": "17a75d58165a20425eb5871304846fc4b5703fcadaf05ef95b2f05d1954c0d86",
     "webp": "d991755bc1bf81ed326ba99fc362357049990375f9c5323905a456eb7681d446"
   },
-  "case": "/Users/shuke/WorkSpace/01Code/04Git2/folio/references/fixtures/quote/true-places/card.yaml",
+  "case": "references/fixtures/quote/true-places/card.yaml",
   "case_digest": "a1366546bd5725e6dff83acb5e20171d52a8fe5b4d62f8c86c8fb11b30daa836"
 }

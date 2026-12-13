@@ -64,6 +64,6 @@
     "pdf": "dad6aceccc367c41ce25222408f938cd0f6323cd88885e353aea48ca811cca89",
     "webp": "c054db668b9857f80a929bc600fba3705dce00efc8f804bd367a15affbd10813"
   },
-  "case": "/Users/shuke/WorkSpace/01Code/04Git2/folio/references/fixtures/quote/chunjiang-chaoshui/card.yaml",
+  "case": "references/fixtures/quote/chunjiang-chaoshui/card.yaml",
   "case_digest": "3c914941c7ad98e0ef42f44afa03e2780603013629cd7b525e82bfe25bccf2b6"
 }
