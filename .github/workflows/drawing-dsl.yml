@@ -40,9 +40,9 @@ jobs:
         # still fails when a package the build needs cannot be fetched.
         run: |
           sudo apt-get update -o Acquire::Retries=3 || true
-          sudo apt-get install -y
-            libcairo2 libgdk-pixbuf-2.0-0 libglib2.0-0
-            libpango-1.0-0 libpangoft2-1.0-0 librsvg2-bin
+          sudo apt-get install -y \
+            libcairo2 libgdk-pixbuf-2.0-0 libglib2.0-0 \
+            libpango-1.0-0 libpangoft2-1.0-0 librsvg2-bin \
             poppler-utils shared-mime-info unzip zip
       - name: Install Python dependencies
         run: python -m pip install --disable-pip-version-check -r requirements-ci.txt
@@ -261,9 +261,9 @@ jobs:
         # still fails when a package the build needs cannot be fetched.
         run: |
           sudo apt-get update -o Acquire::Retries=3 || true
-          sudo apt-get install -y
-            libcairo2 libgdk-pixbuf-2.0-0 libglib2.0-0
-            libpango-1.0-0 libpangoft2-1.0-0 librsvg2-bin
+          sudo apt-get install -y \
+            libcairo2 libgdk-pixbuf-2.0-0 libglib2.0-0 \
+            libpango-1.0-0 libpangoft2-1.0-0 librsvg2-bin \
             poppler-utils shared-mime-info unzip zip
       - name: Install Python dependencies
         run: python -m pip install --disable-pip-version-check -r requirements-ci.txt
