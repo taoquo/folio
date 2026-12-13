@@ -16,6 +16,21 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build
 
 
+def _bundled_families() -> set[str]:
+    """The families the manifest ships a file for."""
+    text = build.FONT_MANIFEST.read_text(encoding="utf-8")
+    fonts = text.split("fonts:", 1)[1].split("fallback_chains:", 1)[0]
+    bundled: set[str] = set()
+    family = ""
+    for raw in fonts.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line.startswith("family:"):
+            family = line.split(":", 1)[1].strip().strip('"')
+        elif line == "kind: bundled" and family:
+            bundled.add(family)
+    return bundled
+
+
 class FontManifestIntegrityTests(TestCase):
     def setUp(self) -> None:
         self.manifest = build.load_font_manifest()
@@ -115,3 +130,50 @@ class UnsanctionedFontDetectionTests(TestCase):
         # "cannot judge" rather than "everything is fine".
         self.assertEqual({}, build.load_font_manifest(Path("/nonexistent/fonts.yaml")))
         self.assertEqual([], build.find_unsanctioned_fonts({"X+DejaVu"}, {}))
+
+
+class DiagramTemplateFontTests(TestCase):
+    """SVG text takes its family from the attribute, so the attribute must name a face.
+
+    WeasyPrint reads the font family of SVG text from the presentation
+    attribute alone: a CSS rule does not reach it, and `inherit` is not a
+    family. A label that named neither fell to the host's default sans, which
+    is a different font on every machine.
+    """
+
+    def setUp(self) -> None:
+        self.templates = sorted(build.DIAGRAMS.glob("*.html"))
+        self.assertTrue(self.templates, "diagram templates should exist")
+
+    def test_every_bundled_family_a_template_names_is_declared_by_that_template(self) -> None:
+        # Naming a bundled family is not loading it: the file is used only when
+        # the same document declares the @font-face. The mono text named
+        # JetBrains Mono for as long as the templates existed and fell to the
+        # host's mono on a machine that had none.
+        bundled = _bundled_families()
+        self.assertIn("JetBrains Mono", bundled)
+        self.assertIn("Source Serif 4", bundled)
+        for path in self.templates:
+            text = path.read_text(encoding="utf-8")
+            declared = set(re.findall(r'@font-face\s*\{[^}]*font-family:\s*"([^"]+)"', text))
+            for value in re.findall(r'font-family="([^"]+)"', text):
+                named = {part.strip().strip("'\"") for part in value.split(",")}
+                with self.subTest(template=path.name, value=value):
+                    self.assertEqual(set(), named & bundled - declared)
+
+    def test_no_text_asks_for_a_family_named_inherit(self) -> None:
+        for path in self.templates:
+            with self.subTest(template=path.name):
+                self.assertNotIn('font-family="inherit"', path.read_text(encoding="utf-8"))
+
+    def test_every_named_family_is_one_the_manifest_resolves(self) -> None:
+        manifest = build.load_font_manifest()
+        allowed = set(manifest["families"])
+        for entries in manifest["acceptable_substitutes"].values():
+            allowed.update(entries)
+        allowed.update({"serif", "sans-serif", "monospace"})
+        for path in self.templates:
+            for value in re.findall(r'font-family="([^"]+)"', path.read_text(encoding="utf-8")):
+                with self.subTest(template=path.name, value=value):
+                    named = {part.strip().strip("'\"") for part in value.split(",")}
+                    self.assertLessEqual(named, allowed, f"{path.name} names an unrecorded family")

@@ -183,17 +183,20 @@ fallback_chains:
       - monospace
     approved_fallbacks: []
 
-  # Diagram templates are language-neutral: they declare one Latin serif stack
-  # and rely on the host to resolve it. Their PDFs are embedded into documents,
-  # so a substitution here still changes the page.
+  # Diagram templates are language-neutral. They declare the bundled Source
+  # Serif 4 and JetBrains Mono as @font-face and name them on their SVG text,
+  # because the renderer reads the family of SVG text from the attribute alone.
+  # A render therefore resolves inside `assets/fonts/`; the host names below
+  # are what a host without the bundled files falls back to.
   diagram_serif:
     declared_in: assets/diagrams/*.html
     order:
+      - Source Serif 4
       - Charter
       - Georgia
-      - Palatino
       - serif
     approved_fallbacks:
+      - Charter
       - Georgia
       - Palatino
       - Times New Roman
@@ -228,6 +231,9 @@ fallback_policy:
       - Times-Roman
       - Hiragino Mincho ProN
     diagram:
+      # Verdana is the host default the diagram labels fell to before the
+      # templates named the bundled serif on their SVG text. It is kept for the
+      # artifacts built before that.
       - Georgia
       - Palatino
       - Times New Roman

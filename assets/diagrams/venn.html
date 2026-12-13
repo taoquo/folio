@@ -10,6 +10,7 @@
 <title>Venn · folio diagram</title>
 <style>
   @font-face { font-family: "Source Serif 4"; src: url("../fonts/SourceSerif4Variable-Roman.ttf") format("truetype"); font-weight: 200 900; font-style: normal; }
+  @font-face { font-family: "JetBrains Mono"; src: url("../fonts/JetBrainsMono.woff2") format("woff2"); font-weight: 400; font-style: normal; }
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
   :root {
@@ -97,20 +98,20 @@
 
       <!-- A-only zone (cx≈264) -->
       <text x="264" y="196" fill="#191514" font-size="12" font-weight="600"
-            font-family="inherit" text-anchor="middle">{{Set A only}}</text>
+            font-family="'Source Serif 4',Charter,Georgia,serif" text-anchor="middle">{{Set A only}}</text>
       <text x="264" y="214" fill="#5A4A43" font-size="9" font-family="'JetBrains Mono', monospace"
             text-anchor="middle">unique to A</text>
 
       <!-- Intersection zone (cx=480), focal callout -->
       <text x="480" y="198" fill="#B83D2E" font-size="13" font-weight="600"
-            font-family="inherit"
+            font-family="'Source Serif 4',Charter,Georgia,serif"
             text-anchor="middle">{{Shared}}</text>
       <text x="480" y="218" fill="#B83D2E" font-size="9" font-family="'JetBrains Mono', monospace"
             text-anchor="middle">overlap</text>
 
       <!-- B-only zone (cx≈696) -->
       <text x="696" y="196" fill="#191514" font-size="12" font-weight="600"
-            font-family="inherit" text-anchor="middle">{{Set B only}}</text>
+            font-family="'Source Serif 4',Charter,Georgia,serif" text-anchor="middle">{{Set B only}}</text>
       <text x="696" y="214" fill="#5A4A43" font-size="9" font-family="'JetBrains Mono', monospace"
             text-anchor="middle">unique to B</text>
 
@@ -123,11 +124,11 @@
             letter-spacing="0.1em">SET B</text>
 
       <!-- ── Example label rows (bottom of circles) ── -->
-      <text x="264" y="292" fill="#74665F" font-size="9" font-family="inherit"
+      <text x="264" y="292" fill="#74665F" font-size="9" font-family="'Source Serif 4',Charter,Georgia,serif"
             text-anchor="middle">item · item · item</text>
-      <text x="480" y="292" fill="#74665F" font-size="9" font-family="inherit"
+      <text x="480" y="292" fill="#74665F" font-size="9" font-family="'Source Serif 4',Charter,Georgia,serif"
             text-anchor="middle">item · item</text>
-      <text x="696" y="292" fill="#74665F" font-size="9" font-family="inherit"
+      <text x="696" y="292" fill="#74665F" font-size="9" font-family="'Source Serif 4',Charter,Georgia,serif"
             text-anchor="middle">item · item · item</text>
 
       <!-- ── Legend ── -->
@@ -136,13 +137,13 @@
             letter-spacing="0.22em">LEGEND</text>
 
       <circle cx="47" cy="406" r="12" fill="rgba(184,61,46,0.08)" stroke="#B83D2E" stroke-width="1"/>
-      <text x="66" y="410" fill="#5A4A43" font-size="8.5" font-family="inherit">Focal set (A)</text>
+      <text x="66" y="410" fill="#5A4A43" font-size="8.5" font-family="'Source Serif 4',Charter,Georgia,serif">Focal set (A)</text>
 
       <circle cx="199" cy="406" r="12" fill="rgba(90,74,67,0.07)" stroke="#5A4A43" stroke-width="1"/>
-      <text x="218" y="410" fill="#5A4A43" font-size="8.5" font-family="inherit">Secondary set (B)</text>
+      <text x="218" y="410" fill="#5A4A43" font-size="8.5" font-family="'Source Serif 4',Charter,Georgia,serif">Secondary set (B)</text>
 
-      <text x="375" y="402" fill="#B83D2E" font-size="11" font-family="inherit">Overlap</text>
-      <text x="435" y="410" fill="#5A4A43" font-size="8.5" font-family="inherit">Intersection label (serif callout)</text>
+      <text x="375" y="402" fill="#B83D2E" font-size="11" font-family="'Source Serif 4',Charter,Georgia,serif">Overlap</text>
+      <text x="435" y="410" fill="#5A4A43" font-size="8.5" font-family="'Source Serif 4',Charter,Georgia,serif">Intersection label (serif callout)</text>
     </svg>
 
     <p class="caption">Focal rule: the circle whose contents matter most to the argument gets the cinnabar-coral stroke. The intersection label uses a serif italic callout to draw the eye to the overlap, which is the point.</p>

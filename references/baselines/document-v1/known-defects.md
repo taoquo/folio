@@ -139,20 +139,31 @@ is not part of the shipped tree.
 
 ---
 
-## D6 · Diagram templates resolve a Latin-only stack on every host
+## D6 · Diagram templates resolved a Latin-only stack on every host
 
-**Severity**: low — noticed while testing the font gate, not a correctness
-problem for the diagrams themselves.
+**Status**: RESOLVED (2026-12-13) — a diagram template declares the bundled
+Source Serif 4 and JetBrains Mono and names them on its SVG text, so a render
+resolves inside `assets/fonts/` on every host. A fresh render of all fourteen
+templates embeds Source Serif 4 and JetBrains Mono only.
 
-**What happens**: diagram templates declare `Charter, Georgia, Palatino, serif`
-and embed `Verdana` on this machine. The diagrams are embedded into documents,
-so the substitution propagates into any document that hosts them.
+**Severity when open**: low on the machine that built them, high on any other —
+the same template set a different font on every host.
 
-**Evidence**: `pdffonts` on any `diagram-*.pdf` reports `Verdana` / `Verdana-Bold`.
+**What happened**: the mono text named the bundled JetBrains Mono without the
+template declaring the file, and every label carried `font-family="inherit"`.
+WeasyPrint reads the family of SVG text from the presentation attribute alone:
+a CSS rule does not reach it and `inherit` is not a family, so the labels fell
+to the host's default sans and the mono text to whatever the host had. The
+diagrams are embedded into documents, so the substitution propagated into any
+document that hosted them.
 
-**Fixed means**: same resolution as D1 — a declared, present font, or an
-explicitly widened and recorded stack. Currently sanctioned for diagrams only,
-so the gate does not fail on it.
+**Evidence**: `pdffonts` on any `diagram-*.pdf` reported `Verdana` /
+`Verdana-Bold` on macOS. The first release-gate run on Linux failed
+`build.py --verify` on all fourteen diagram targets with `DejaVu-Sans`,
+`DejaVu-Sans-Bold`, `DejaVu-Sans-Mono` and `DejaVu-Sans-Mono-Bold`.
+
+**Fixed means**: the same resolution as D1 — a declared, present font. Verdana
+stays in `acceptable_substitutes.diagram` for the artifacts built before this.
 
 **Tracked in**: `references/manifests/fonts-v1.yaml`
 (`fallback_chains.diagram_serif`, `acceptable_substitutes.diagram`).
