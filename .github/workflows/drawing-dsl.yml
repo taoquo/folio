@@ -34,11 +34,16 @@ jobs:
         with:
           node-version: "22"
       - name: Install system dependencies
-        run: >-
-          sudo apt-get update && sudo apt-get install -y
-          libcairo2 libgdk-pixbuf-2.0-0 libglib2.0-0
-          libpango-1.0-0 libpangoft2-1.0-0 librsvg2-bin
-          poppler-utils shared-mime-info unzip zip
+        # The runner image also configures third-party apt sources this build
+        # does not use, and one of them answering 403 fails `apt-get update`
+        # before anything is installed. The install is the real check: it
+        # still fails when a package the build needs cannot be fetched.
+        run: |
+          sudo apt-get update -o Acquire::Retries=3 || true
+          sudo apt-get install -y
+            libcairo2 libgdk-pixbuf-2.0-0 libglib2.0-0
+            libpango-1.0-0 libpangoft2-1.0-0 librsvg2-bin
+            poppler-utils shared-mime-info unzip zip
       - name: Install Python dependencies
         run: python -m pip install --disable-pip-version-check -r requirements-ci.txt
       - name: Configure deterministic build identity
@@ -250,11 +255,16 @@ jobs:
         with:
           node-version: "22"
       - name: Install system dependencies
-        run: >-
-          sudo apt-get update && sudo apt-get install -y
-          libcairo2 libgdk-pixbuf-2.0-0 libglib2.0-0
-          libpango-1.0-0 libpangoft2-1.0-0 librsvg2-bin
-          poppler-utils shared-mime-info unzip zip
+        # The runner image also configures third-party apt sources this build
+        # does not use, and one of them answering 403 fails `apt-get update`
+        # before anything is installed. The install is the real check: it
+        # still fails when a package the build needs cannot be fetched.
+        run: |
+          sudo apt-get update -o Acquire::Retries=3 || true
+          sudo apt-get install -y
+            libcairo2 libgdk-pixbuf-2.0-0 libglib2.0-0
+            libpango-1.0-0 libpangoft2-1.0-0 librsvg2-bin
+            poppler-utils shared-mime-info unzip zip
       - name: Install Python dependencies
         run: python -m pip install --disable-pip-version-check -r requirements-ci.txt
       - name: Configure deterministic build identity
