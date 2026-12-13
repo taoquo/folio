@@ -232,7 +232,11 @@ jobs:
   release-gate:
     needs: fast-gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Measured on the runner: tests 11 minutes, build and verify 4,
+    # stabilize 4, corpus 14, and the shadow comparison still running when
+    # the 45 minutes ran out. The gate is serial, so the budget has to
+    # cover the sum of its steps.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
